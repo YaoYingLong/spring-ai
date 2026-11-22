@@ -26,11 +26,17 @@ import org.springframework.ai.model.ModelResult;
 
 /**
  * Represents a response returned by the AI.
+ *
+ * OpenAI 返回的每个 choice 都会被转换成一个 Generation。适配器把 choice.message() 中的内容组装成 AssistantMessage，
+ * 把 choice.finishReason() 放进 ChatGenerationMetadata，最后用 new Generation(assistantMessage, metadata) 把两者放在一起
+ * 音频响应的 audioId、`audioExpiresAt` 也放在这个候选的扩展属性里
  */
 public class Generation implements ModelResult<AssistantMessage> {
 
+	// 具体的模型返回的结果数据是存储在AssistantMessage中的
 	private final AssistantMessage assistantMessage;
 
+	// 保存的是某一个候选回答的生成信息，最常用的是finishReason，比如finishReason = LENGTH表示达到输出 token 上限而停下来的
 	private ChatGenerationMetadata chatGenerationMetadata;
 
 	public Generation(AssistantMessage assistantMessage) {

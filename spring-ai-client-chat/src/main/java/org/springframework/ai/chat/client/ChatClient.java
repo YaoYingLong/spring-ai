@@ -142,8 +142,12 @@ public interface ChatClient {
 		Assert.notNull(chatModel, "chatModel cannot be null");
 		Assert.notNull(observationRegistry, "observationRegistry cannot be null");
 
-		return new DefaultChatClientBuilder(chatModel, observationRegistry, chatClientObservationConvention,
-				advisorObservationConvention, toolCallingAdvisorBuilder);
+		return new DefaultChatClientBuilder(
+				chatModel,
+				observationRegistry,
+				chatClientObservationConvention,
+				advisorObservationConvention,
+				toolCallingAdvisorBuilder);
 	}
 
 	ChatClientRequestSpec prompt();
@@ -516,6 +520,8 @@ public interface ChatClient {
 
 	/**
 	 * A mutable builder for creating a {@link ChatClient}.
+	 *
+	 * 一般构建ChatClient的时候都会使用Builder的具体实现类来完成构建
 	 */
 	interface Builder {
 

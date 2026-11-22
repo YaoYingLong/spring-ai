@@ -33,15 +33,18 @@ import org.springframework.util.StringUtils;
  */
 public class SystemMessage extends AbstractMessage {
 
+	// SystemMessage对应的其实就是MessageType中的SYSTEM类型的消息
 	public SystemMessage(@Nullable String textContent) {
 		this(textContent, Map.of());
 	}
 
+	// Resource其实表示的应该是一个具体的文件信息，MessageUtils.readResource其实就是读取文件内容转换成string
 	public SystemMessage(Resource resource) {
 		this(MessageUtils.readResource(resource), Map.of());
 	}
 
 	private SystemMessage(@Nullable String textContent, Map<String, Object> metadata) {
+		// 调用父类AbstractMessage的构造方法，数据字段都是定义在父类中的
 		super(MessageType.SYSTEM, textContent, metadata);
 	}
 
@@ -55,6 +58,7 @@ public class SystemMessage extends AbstractMessage {
 		return new SystemMessage(getText(), Map.copyOf(this.metadata));
 	}
 
+	// 跟copy其实差不多的
 	public Builder mutate() {
 		Builder builder = new Builder();
 		String text = getText();
@@ -95,8 +99,7 @@ public class SystemMessage extends AbstractMessage {
 		public SystemMessage build() {
 			if (StringUtils.hasText(this.textContent) && this.resource != null) {
 				throw new IllegalArgumentException("textContent and resource cannot be set at the same time");
-			}
-			else if (this.resource != null) {
+			} else if (this.resource != null) {
 				this.textContent = MessageUtils.readResource(this.resource);
 			}
 			return new SystemMessage(this.textContent, this.metadata);

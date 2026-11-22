@@ -87,12 +87,13 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	 * (+200) so that memory advisors at their default order are placed outside this
 	 * advisor and do not participate in each tool-call iteration.
 	 * <p>
-	 * order 数值较小的 Advisor 先处理请求、最后处理响应；默认记忆 +200 在工具 +300 的外层。
+	 * order数值较小的Advisor先处理请求、最后处理响应；默认记忆 +200 在工具 +300 的外层。
 	 */
 	public static final int DEFAULT_ORDER = Ordered.HIGHEST_PRECEDENCE + 300;
 
-	protected static final ToolExecutionEligibilityChecker DEFAULT_TOOL_EXECUTION_ELIGIBILITY_CHECKER = chatResponse -> chatResponse != null
-			&& chatResponse.hasToolCalls();
+	// 默认的Checker的作用是如果chatResponse不为空且输出的响应中有返回ToolCallPart
+	protected static final ToolExecutionEligibilityChecker DEFAULT_TOOL_EXECUTION_ELIGIBILITY_CHECKER =
+			chatResponse -> chatResponse != null && chatResponse.hasToolCalls();
 
 	protected final ToolCallingManager toolCallingManager;
 
@@ -110,8 +111,8 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	private final boolean conversationHistoryEnabled;
 
 	protected ToolCallingAdvisor(ToolCallingManager toolCallingManager,
-			ToolExecutionEligibilityChecker toolExecutionEligibilityChecker, int advisorOrder,
-			boolean conversationHistoryEnabled) {
+								 ToolExecutionEligibilityChecker toolExecutionEligibilityChecker, int advisorOrder,
+								 boolean conversationHistoryEnabled) {
 		Assert.notNull(toolCallingManager, "toolCallingManager must not be null");
 		Assert.notNull(toolExecutionEligibilityChecker, "toolExecutionEligibilityChecker must not be null");
 		Assert.isTrue(advisorOrder > BaseAdvisor.HIGHEST_PRECEDENCE && advisorOrder < BaseAdvisor.LOWEST_PRECEDENCE,
@@ -170,9 +171,9 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 			// Before Call
 			var processedChatClientRequest = ChatClientRequest.builder()
-				.prompt(new Prompt(instructions, toolCallingChatOptions))
-				.context(chatClientRequest.context())
-				.build();
+					.prompt(new Prompt(instructions, toolCallingChatOptions))
+					.context(chatClientRequest.context())
+					.build();
 
 			// Next Call
 			// 扩展 hook 可以按轮次动态选择工具；下方会重新读取它处理后的选项用于本轮执行。
@@ -203,18 +204,17 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 				try {
 					// 同步路径就在当前调用线程执行工具；这里没有异步派发或工具并行化。
 					toolExecutionResult = this.toolCallingManager
-						.executeToolCalls(new Prompt(fullTurnHistory, toolCallingChatOptions), chatResponse);
-				}
-				catch (ToolCallLimitExceededException ex) {
+							.executeToolCalls(new Prompt(fullTurnHistory, toolCallingChatOptions), chatResponse);
+				} catch (ToolCallLimitExceededException ex) {
 					// 限额是本层显式处理的终止信号；其他未被 Manager 转为工具结果的异常继续向上抛出。
 					// Return the breach as a single generation - directly to the
 					// application client instead of looping back to the LLM.
 					chatClientResponse = chatClientResponse.mutate()
-						.chatResponse(ChatResponse.builder()
-							.from(chatResponse)
-							.generations(List.of(ex.buildGeneration()))
-							.build())
-						.build();
+							.chatResponse(ChatResponse.builder()
+									.from(chatResponse)
+									.generations(List.of(ex.buildGeneration()))
+									.build())
+							.build();
 					break;
 				}
 
@@ -227,11 +227,11 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 					// Return tool execution result directly to the application client
 					// instead of returning it to the LLM.
 					chatClientResponse = chatClientResponse.mutate()
-						.chatResponse(ChatResponse.builder()
-							.from(chatResponse)
-							.generations(ToolExecutionResult.buildGenerations(toolExecutionResult))
-							.build())
-						.build();
+							.chatResponse(ChatResponse.builder()
+									.from(chatResponse)
+									.generations(ToolExecutionResult.buildGenerations(toolExecutionResult))
+									.build())
+							.build();
 					break;
 				}
 
@@ -247,7 +247,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	}
 
 	protected List<Message> doGetNextInstructionsForToolCall(ChatClientRequest chatClientRequest,
-			ChatClientResponse chatClientResponse, ToolExecutionResult toolExecutionResult) {
+															 ChatClientResponse chatClientResponse, ToolExecutionResult toolExecutionResult) {
 
 		if (!this.conversationHistoryEnabled) {
 			// 下游记忆 Advisor 负责补全历史时，只传系统指令和最新 tool response，避免重复追加旧消息。
@@ -263,12 +263,12 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	}
 
 	protected ChatClientResponse doFinalizeLoop(ChatClientResponse chatClientResponse,
-			CallAdvisorChain callAdvisorChain) {
+												CallAdvisorChain callAdvisorChain) {
 		return chatClientResponse;
 	}
 
 	protected ChatClientRequest doInitializeLoop(ChatClientRequest chatClientRequest,
-			CallAdvisorChain callAdvisorChain) {
+												 CallAdvisorChain callAdvisorChain) {
 		return chatClientRequest;
 	}
 
@@ -285,7 +285,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	// -------------------------------------------------------------------------
 	@Override
 	public Flux<ChatClientResponse> adviseStream(ChatClientRequest chatClientRequest,
-			StreamAdvisorChain streamAdvisorChain) {
+												 StreamAdvisorChain streamAdvisorChain) {
 		Assert.notNull(streamAdvisorChain, "streamAdvisorChain must not be null");
 		Assert.notNull(chatClientRequest, "chatClientRequest must not be null");
 
@@ -307,15 +307,15 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	}
 
 	private Flux<ChatClientResponse> internalStream(StreamAdvisorChain streamAdvisorChain,
-			ChatClientRequest originalRequest, ToolCallingChatOptions toolCallingChatOptions,
-			List<Message> instructions, List<Message> fullTurnHistory, UsageAccumulator usageAccumulator) {
+													ChatClientRequest originalRequest, ToolCallingChatOptions toolCallingChatOptions,
+													List<Message> instructions, List<Message> fullTurnHistory, UsageAccumulator usageAccumulator) {
 
 		return Flux.deferContextual(contextView -> {
 			// Build request with current instructions
 			var processedRequest = ChatClientRequest.builder()
-				.prompt(new Prompt(instructions, toolCallingChatOptions))
-				.context(originalRequest.context())
-				.build();
+					.prompt(new Prompt(instructions, toolCallingChatOptions))
+					.context(originalRequest.context())
+					.build();
 
 			processedRequest = this.doBeforeStream(processedRequest, streamAdvisorChain);
 
@@ -339,19 +339,19 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	}
 
 	private Flux<ChatClientResponse> streamWithToolCallResponses(Flux<ChatClientResponse> responseFlux,
-			ChatClientRequest finalRequest, List<Message> fullTurnHistory, StreamAdvisorChain streamAdvisorChain,
-			ChatClientRequest originalRequest, ToolCallingChatOptions optionsCopy, UsageAccumulator usageAccumulator) {
+																 ChatClientRequest finalRequest, List<Message> fullTurnHistory, StreamAdvisorChain streamAdvisorChain,
+																 ChatClientRequest originalRequest, ToolCallingChatOptions optionsCopy, UsageAccumulator usageAccumulator) {
 
 		AtomicReference<ChatClientResponse> aggregatedResponseRef = new AtomicReference<>();
 		// Snapshot of the usage accumulated from previous rounds (before this round).
 		ChatResponse previousAccumulatedResponse = usageAccumulator.accumulatedResponse();
 
 		return CHAT_CLIENT_MESSAGE_AGGREGATOR.aggregateChatClientResponse(responseFlux, aggregatedResponseRef::set)
-			.map(chatClientResponse -> UsageAccumulator.applyPreviousAccumulatedUsageToChunk(chatClientResponse,
-					previousAccumulatedResponse))
-			.concatWith(Flux.defer(() -> this.handleToolCallRecursion(aggregatedResponseRef.get(), finalRequest,
-					fullTurnHistory, streamAdvisorChain, originalRequest, optionsCopy, usageAccumulator)))
-			.filter(ccr -> !this.toolExecutionEligibilityChecker.isToolCallResponse(ccr.chatResponse()));
+				.map(chatClientResponse -> UsageAccumulator.applyPreviousAccumulatedUsageToChunk(chatClientResponse,
+						previousAccumulatedResponse))
+				.concatWith(Flux.defer(() -> this.handleToolCallRecursion(aggregatedResponseRef.get(), finalRequest,
+						fullTurnHistory, streamAdvisorChain, originalRequest, optionsCopy, usageAccumulator)))
+				.filter(ccr -> !this.toolExecutionEligibilityChecker.isToolCallResponse(ccr.chatResponse()));
 	}
 
 	/**
@@ -364,8 +364,8 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	 * 如果本轮流报错或订阅在完成前取消，则不会启动 concatWith 中的下一轮工具处理。
 	 */
 	private Flux<ChatClientResponse> handleToolCallRecursion(ChatClientResponse aggregatedResponse,
-			ChatClientRequest finalRequest, List<Message> fullTurnHistory, StreamAdvisorChain streamAdvisorChain,
-			ChatClientRequest originalRequest, ToolCallingChatOptions optionsCopy, UsageAccumulator usageAccumulator) {
+															 ChatClientRequest finalRequest, List<Message> fullTurnHistory, StreamAdvisorChain streamAdvisorChain,
+															 ChatClientRequest originalRequest, ToolCallingChatOptions optionsCopy, UsageAccumulator usageAccumulator) {
 
 		if (aggregatedResponse == null) {
 			return Flux.empty();
@@ -384,7 +384,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 			// usage-only response to keep the aggregated stream usage correct. Otherwise
 			// nothing more needs to be emitted.
 			Flux<ChatClientResponse> finalEmissions = UsageAccumulator
-				.emitFinalUsageCorrectionIfNecessary(aggregatedResponse, chatResponse, accumulatedChatResponse);
+					.emitFinalUsageCorrectionIfNecessary(aggregatedResponse, chatResponse, accumulatedChatResponse);
 			return this.doFinalizeLoopStream(finalEmissions, streamAdvisorChain);
 		}
 
@@ -402,22 +402,20 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 				ToolCallReactiveContextHolder.setContext(ctx);
 				toolExecutionResult = this.toolCallingManager.executeToolCalls(new Prompt(fullTurnHistory, optionsCopy),
 						chatResponse);
-			}
-			catch (ToolCallLimitExceededException ex) {
+			} catch (ToolCallLimitExceededException ex) {
 				// A configured tool call limit was hit. Return the breach as a single
 				// generation - rather than mixing it with any successful calls from
 				// the same batch as if they were equally valid alternative answers -
 				// directly to the application client instead of looping back to the
 				// LLM.
 				ChatClientResponse limitResponse = finalAggregatedResponse.mutate()
-					.chatResponse(ChatResponse.builder()
-						.from(chatResponse)
-						.generations(List.of(ex.buildGeneration()))
-						.build())
-					.build();
+						.chatResponse(ChatResponse.builder()
+								.from(chatResponse)
+								.generations(List.of(ex.buildGeneration()))
+								.build())
+						.build();
 				return Flux.just(usageAccumulator.applyAccumulatedUsage(limitResponse));
-			}
-			finally {
+			} finally {
 				// boundedElastic 线程会复用，必须清理 ThreadLocal，避免下一次工具调用串入前一次上下文。
 				ToolCallReactiveContextHolder.clearContext();
 			}
@@ -425,14 +423,13 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 			if (toolExecutionResult.returnDirect()) {
 				// Return tool execution result directly to the application client
 				ChatClientResponse directResponse = finalAggregatedResponse.mutate()
-					.chatResponse(ChatResponse.builder()
-						.from(chatResponse)
-						.generations(ToolExecutionResult.buildGenerations(toolExecutionResult))
-						.build())
-					.build();
+						.chatResponse(ChatResponse.builder()
+								.from(chatResponse)
+								.generations(ToolExecutionResult.buildGenerations(toolExecutionResult))
+								.build())
+						.build();
 				return Flux.just(usageAccumulator.applyAccumulatedUsage(directResponse));
-			}
-			else {
+			} else {
 				// Recursive call with updated conversation history
 				// 下一段 Flux 在本批工具完成后才建立；完整历史继续传给 Manager，转发历史可由 hook 裁剪。
 				List<Message> nextInstructions = this.doGetNextInstructionsForToolCallStream(finalRequest,
@@ -447,48 +444,52 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	/**
 	 * Hook method called at the start of the streaming tool call loop. Subclasses can
 	 * override to customize initialization behavior.
-	 * @param chatClientRequest the initial request
+	 *
+	 * @param chatClientRequest  the initial request
 	 * @param streamAdvisorChain the stream advisor chain
 	 * @return the potentially modified request
 	 */
 	protected ChatClientRequest doInitializeLoopStream(ChatClientRequest chatClientRequest,
-			StreamAdvisorChain streamAdvisorChain) {
+													   StreamAdvisorChain streamAdvisorChain) {
 		return chatClientRequest;
 	}
 
 	/**
 	 * Hook method called before each streaming call in the tool call loop. Subclasses can
 	 * override to customize pre-call behavior.
-	 * @param chatClientRequest the request about to be processed
+	 *
+	 * @param chatClientRequest  the request about to be processed
 	 * @param streamAdvisorChain the stream advisor chain
 	 * @return the potentially modified request
 	 */
 	protected ChatClientRequest doBeforeStream(ChatClientRequest chatClientRequest,
-			StreamAdvisorChain streamAdvisorChain) {
+											   StreamAdvisorChain streamAdvisorChain) {
 		return chatClientRequest;
 	}
 
 	/**
 	 * Hook method called after each streaming call in the tool call loop. Subclasses can
 	 * override to customize post-call behavior.
+	 *
 	 * @param chatClientResponse the response from the call
 	 * @param streamAdvisorChain the stream advisor chain
 	 * @return the potentially modified response
 	 */
 	protected ChatClientResponse doAfterStream(ChatClientResponse chatClientResponse,
-			StreamAdvisorChain streamAdvisorChain) {
+											   StreamAdvisorChain streamAdvisorChain) {
 		return chatClientResponse;
 	}
 
 	/**
 	 * Hook method called at the end of the streaming tool call loop to finalize the
 	 * response. Subclasses can override to customize finalization behavior.
+	 *
 	 * @param chatClientResponseFlux the flux of collected response chunks to emit
-	 * @param streamAdvisorChain the stream advisor chain
+	 * @param streamAdvisorChain     the stream advisor chain
 	 * @return the potentially modified flux of responses
 	 */
 	protected Flux<ChatClientResponse> doFinalizeLoopStream(Flux<ChatClientResponse> chatClientResponseFlux,
-			StreamAdvisorChain streamAdvisorChain) {
+															StreamAdvisorChain streamAdvisorChain) {
 		// 当前调用点位于“本轮没有工具调用”的结束分支，returnDirect 和限额分支会直接返回自己的 Flux。
 		return chatClientResponseFlux;
 	}
@@ -496,13 +497,14 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	/**
 	 * Hook method to determine the next instructions for a tool call iteration in
 	 * streaming mode. Subclasses can override to customize conversation history handling.
-	 * @param chatClientRequest the current request
-	 * @param chatClientResponse the current response
+	 *
+	 * @param chatClientRequest   the current request
+	 * @param chatClientResponse  the current response
 	 * @param toolExecutionResult the result of tool execution
 	 * @return the list of messages to use as instructions for the next iteration
 	 */
 	protected List<Message> doGetNextInstructionsForToolCallStream(ChatClientRequest chatClientRequest,
-			ChatClientResponse chatClientResponse, ToolExecutionResult toolExecutionResult) {
+																   ChatClientResponse chatClientResponse, ToolExecutionResult toolExecutionResult) {
 
 		// 与同步路径相同：是否携带完整历史由工具循环与下游记忆 Advisor 的职责分配决定。
 		if (!this.conversationHistoryEnabled) {
@@ -518,6 +520,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 	/**
 	 * Creates a new Builder instance for constructing a ToolCallingAdvisor.
+	 *
 	 * @return a new Builder instance
 	 */
 	public static Builder<?> builder() {
@@ -530,7 +533,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	 * This builder uses the self-referential generic pattern to support extensibility.
 	 *
 	 * @param <T> the builder type, used for self-referential generics to support method
-	 * chaining in subclasses
+	 *            chaining in subclasses
 	 */
 	public static class Builder<T extends Builder<T>> {
 
@@ -548,6 +551,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		/**
 		 * Returns this builder cast to the appropriate type for method chaining.
 		 * Subclasses should override this method to return the correct type.
+		 *
 		 * @return this builder instance
 		 */
 		@SuppressWarnings("unchecked")
@@ -557,6 +561,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 		/**
 		 * Sets the ToolCallingManager to be used by the advisor.
+		 *
 		 * @param toolCallingManager the ToolCallingManager instance
 		 * @return this Builder instance for method chaining
 		 */
@@ -570,6 +575,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		 * execution. Defaults to
 		 * {@code chatResponse -> chatResponse != null && chatResponse.hasToolCalls()}.
 		 * Override to apply provider-specific stop-reason logic.
+		 *
 		 * @param toolExecutionEligibilityChecker the checker
 		 * @return this Builder instance for method chaining
 		 */
@@ -580,8 +586,9 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 		/**
 		 * Sets the order of the advisor in the advisor chain.
+		 *
 		 * @param advisorOrder the order value, must be between HIGHEST_PRECEDENCE and
-		 * LOWEST_PRECEDENCE
+		 *                     LOWEST_PRECEDENCE
 		 * @return this Builder instance for method chaining
 		 */
 		public T advisorOrder(int advisorOrder) {
@@ -592,6 +599,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		/**
 		 * Sets whether internal conversation history is enabled. If false, you need a
 		 * ChatMemory Advisor registered next in the chain.
+		 *
 		 * @param conversationHistoryEnabled true to enable, false to disable
 		 * @return this Builder instance for method chaining
 		 */
@@ -603,6 +611,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		/**
 		 * Disables internal conversation history. You need a ChatMemory Advisor
 		 * registered next in the chain.
+		 *
 		 * @return this Builder instance for method chaining
 		 */
 		public T disableInternalConversationHistory() {
@@ -612,6 +621,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 		/**
 		 * Returns the configured ToolCallingManager.
+		 *
 		 * @return the ToolCallingManager instance
 		 */
 		protected ToolCallingManager getToolCallingManager() {
@@ -620,6 +630,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 		/**
 		 * Returns the configured advisor order.
+		 *
 		 * @return the advisor order value
 		 */
 		public int getAdvisorOrder() {
@@ -628,6 +639,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 		/**
 		 * Returns the configured ToolExecutionEligibilityChecker.
+		 *
 		 * @return the ToolExecutionEligibilityChecker instance
 		 */
 		public ToolExecutionEligibilityChecker getToolExecutionEligibilityChecker() {
@@ -641,6 +653,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		 * <p>
 		 * Subclasses must override {@link #newCopy()} to return an instance of their own
 		 * type, and override this method to copy their additional fields into it.
+		 *
 		 * @return a new {@link Builder} with the same configuration
 		 */
 		public Builder<?> copy() {
@@ -657,6 +670,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		 * that will receive the copied fields. Subclasses must override this to return an
 		 * instance of their own builder type so that {@link #copy()} preserves the full
 		 * subtype.
+		 *
 		 * @return a new, unconfigured builder of the same concrete type
 		 */
 		protected Builder<?> newCopy() {
@@ -665,6 +679,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 		/**
 		 * Returns whether internal conversation history is enabled.
+		 *
 		 * @return true if internal conversation history is enabled, false if disabled
 		 */
 		protected boolean isConversationHistoryEnabled() {
@@ -674,13 +689,17 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		/**
 		 * Builds and returns a new ToolCallingAdvisor instance with the configured
 		 * properties.
+		 *
 		 * @return a new ToolCallingAdvisor instance
 		 * @throws IllegalArgumentException if toolCallingManager is null or advisorOrder
-		 * is out of valid range
+		 *                                  is out of valid range
 		 */
 		public ToolCallingAdvisor build() {
-			return new ToolCallingAdvisor(this.toolCallingManager, this.toolExecutionEligibilityChecker,
-					this.advisorOrder, this.conversationHistoryEnabled);
+			return new ToolCallingAdvisor(
+					this.toolCallingManager,
+					this.toolExecutionEligibilityChecker,
+					this.advisorOrder,
+					this.conversationHistoryEnabled);
 		}
 
 	}

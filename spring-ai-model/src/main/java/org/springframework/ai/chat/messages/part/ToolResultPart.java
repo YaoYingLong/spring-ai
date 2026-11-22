@@ -37,6 +37,8 @@ import org.springframework.util.Assert;
  * @param attributes free-form attributes, copied and unmodifiable
  * @author Christian Tzolov
  * @since 2.1.0
+ *
+ * 	一次工具调用的结果，带调用 ID、错误标志，内部还能放一组内容块，例如文字和图片。
  */
 public record ToolResultPart(@Nullable String id, @Nullable String name, List<MessagePart> content, boolean isError,
 		@Nullable OpaquePayload payload, Map<String, String> attributes) implements MessagePart {

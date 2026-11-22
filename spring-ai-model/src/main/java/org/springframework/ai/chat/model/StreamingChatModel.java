@@ -32,19 +32,20 @@ public interface StreamingChatModel extends StreamingModel<Prompt, ChatResponse>
 	default Flux<String> stream(String message) {
 		Prompt prompt = new Prompt(message);
 		return stream(prompt).map(response -> Optional.ofNullable(response.getResult())
-			.map(Generation::getOutput)
-			.map(AssistantMessage::getText)
-			.orElse(""));
+				.map(Generation::getOutput)
+				.map(AssistantMessage::getText)
+				.orElse(""));
 	}
 
 	default Flux<String> stream(Message... messages) {
 		Prompt prompt = new Prompt(Arrays.asList(messages));
 		return stream(prompt).map(response -> Optional.ofNullable(response.getResult())
-			.map(Generation::getOutput)
-			.map(AssistantMessage::getText)
-			.orElse(""));
+				.map(Generation::getOutput)
+				.map(AssistantMessage::getText)
+				.orElse(""));
 	}
 
+	// 由子类去实现的，其实是调用具体的模型供应商提供的SDK或者API
 	@Override
 	Flux<ChatResponse> stream(Prompt prompt);
 

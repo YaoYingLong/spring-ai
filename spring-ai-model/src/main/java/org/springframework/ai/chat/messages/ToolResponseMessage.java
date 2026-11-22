@@ -62,6 +62,7 @@ public class ToolResponseMessage extends AbstractMessage {
 	 * @since 2.1.0
 	 */
 	protected ToolResponseMessage(Map<String, Object> metadata, List<MessagePart> parts) {
+		// 调用父类AbstractMessage的构造方法
 		super(MessageType.TOOL, parts, metadata);
 		this.responses = select(ToolResultPart.class).map(ToolResultPart::toToolResponse).toList();
 	}

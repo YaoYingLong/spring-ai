@@ -175,6 +175,7 @@ public final class OpenAiChatModel implements ChatModel {
 
 	/**
 	 * Creates a new builder for {@link OpenAiChatModel}.
+	 *
 	 * @return a new builder instance
 	 */
 	public static Builder builder() {
@@ -182,7 +183,7 @@ public final class OpenAiChatModel implements ChatModel {
 	}
 
 	private OpenAiChatModel(OpenAIClient openAiClient, OpenAIClientAsync openAiClientAsync, OpenAiChatOptions options,
-			ObservationRegistry observationRegistry, ToolCallingManager toolCallingManager) {
+							ObservationRegistry observationRegistry, ToolCallingManager toolCallingManager) {
 		this.openAiClient = openAiClient;
 		this.openAiClientAsync = openAiClientAsync;
 		this.options = options;
@@ -192,6 +193,7 @@ public final class OpenAiChatModel implements ChatModel {
 
 	/**
 	 * Gets the chat options for this model.
+	 *
 	 * @return the chat options
 	 * @since 2.0.0
 	 */
@@ -223,72 +225,72 @@ public final class OpenAiChatModel implements ChatModel {
 	 * <p>
 	 * 当前实现只执行一轮远程模型调用。公开入口传入的 previousChatResponse 为 null，
 	 * 保留的用量累加参数不代表这里仍有本地工具执行循环。
-	 * @param prompt the prompt for the chat completion
+	 *
+	 * @param prompt               the prompt for the chat completion
 	 * @param previousChatResponse the previous chat response for accumulating usage
 	 * @return the chat response
 	 */
 	private ChatResponse internalCall(Prompt prompt, @Nullable ChatResponse previousChatResponse) {
 
-		// 1. 分别构建 API 请求体和 SDK 的请求级选项。消息/Schema 转换失败发生在 Observation 之前。
+		// 1. 分别构建API请求体和SDK的请求级选项。消息/Schema 转换失败发生在Observation之前。
 		ChatCompletionCreateParams request = this.createRequest(prompt, false);
 		RequestOptions requestOptions = this.buildRequestOptions(prompt);
 
 		ChatModelObservationContext observationContext = ChatModelObservationContext.builder()
-			.prompt(prompt)
-			.provider(AiProvider.OPENAI.value())
-			.build();
+				.prompt(prompt)
+				.provider(AiProvider.OPENAI.value())
+				.build();
 
 		// 2. observe 在调用线程中包住一次模型操作，并负责记录异常、关闭 Scope 和停止 Observation。
 		// 父 Observation 来自当前线程的作用域；OpenAiSetup 创建的客户端还会独立记录 HTTP 尝试。
 		// 本层没有 RetryTemplate/retry 操作符；SDK 使用客户端构造时确定的重试配置。
 		ChatResponse response = ChatModelObservationDocumentation.CHAT_MODEL_OPERATION
-			.observation(this.observationConvention, DEFAULT_OBSERVATION_CONVENTION, () -> observationContext,
-					this.observationRegistry)
-			.observe(() -> {
+				.observation(this.observationConvention, DEFAULT_OBSERVATION_CONVENTION, () -> observationContext,
+						this.observationRegistry)
+				.observe(() -> {
 
-				// The raw response carries the x-ratelimit-* headers alongside the parsed
-				// body; the plain create(...) call discards them.
-				HttpResponseFor<ChatCompletion> rawResponse = this.openAiClient.chat()
-					.completions()
-					.withRawResponse()
-					.create(request, requestOptions);
-				ChatCompletion chatCompletion = rawResponse.parse();
-				RateLimit rateLimit = OpenAiRateLimit.from(rawResponse.headers());
+					// The raw response carries the x-ratelimit-* headers alongside the parsed
+					// body; the plain create(...) call discards them.
+					HttpResponseFor<ChatCompletion> rawResponse = this.openAiClient.chat()
+							.completions()
+							.withRawResponse()
+							.create(request, requestOptions);
+					ChatCompletion chatCompletion = rawResponse.parse();
+					RateLimit rateLimit = OpenAiRateLimit.from(rawResponse.headers());
 
-				// 3. 一个 choice 对应一个 Generation；空候选按现有契约返回空结果列表。
-				List<ChatCompletion.Choice> choices = chatCompletion.choices();
-				if (choices.isEmpty()) {
-					if (logger.isWarnEnabled()) {
-						logger.warn("No choices returned for prompt: " + prompt);
+					// 3. 一个 choice 对应一个 Generation；空候选按现有契约返回空结果列表。
+					List<ChatCompletion.Choice> choices = chatCompletion.choices();
+					if (choices.isEmpty()) {
+						if (logger.isWarnEnabled()) {
+							logger.warn("No choices returned for prompt: " + prompt);
+						}
+						return new ChatResponse(List.of());
 					}
-					return new ChatResponse(List.of());
-				}
 
-				List<Generation> generations = choices.stream().map(choice -> {
-					Map<String, Object> metadata = Map.of("id", chatCompletion.id(), "role",
-							choice.message()._role().asString().isPresent() ? choice.message()._role().asStringOrThrow()
-									: "",
-							"index", choice.index(), "finishReason", choice.finishReason().value().toString(),
-							"refusal", choice.message().refusal().orElse(""), "annotations",
-							choice.message().annotations().orElse((List) List.of(Map.of())), REASONING_CONTENT,
-							getReasoningContent(choice));
-					return buildGeneration(choice, metadata, request);
-				}).toList();
+					List<Generation> generations = choices.stream().map(choice -> {
+						Map<String, Object> metadata = Map.of("id", chatCompletion.id(),
+								"role", choice.message()._role().asString().isPresent() ? choice.message()._role().asStringOrThrow() : "",
+								"index", choice.index(), "finishReason", choice.finishReason().value().toString(),
+								"refusal", choice.message().refusal().orElse(""),
+								"annotations", choice.message().annotations().orElse((List) List.of(Map.of())),
+								REASONING_CONTENT, getReasoningContent(choice));
+						return buildGeneration(choice, metadata, request);
+					}).toList();
 
-				// 4. 生成级信息放在 Generation，整次响应的模型名、用量和限流头放在 ChatResponseMetadata。
-				// Current usage
-				CompletionUsage usage = chatCompletion.usage().orElse(null);
-				Usage currentChatResponseUsage = usage != null ? getDefaultUsage(usage) : new EmptyUsage();
-				Usage accumulatedUsage = UsageCalculator.getCumulativeUsage(currentChatResponseUsage,
-						previousChatResponse);
-				ChatResponse chatResponse = new ChatResponse(generations,
-						from(chatCompletion, accumulatedUsage, rateLimit));
+					// 4. 生成级信息放在 Generation，整次响应的模型名、用量和限流头放在 ChatResponseMetadata。
+					// Current usage
+					CompletionUsage usage = chatCompletion.usage().orElse(null);
+					Usage currentChatResponseUsage = usage != null ? getDefaultUsage(usage) : new EmptyUsage();
+					Usage accumulatedUsage = UsageCalculator.getCumulativeUsage(currentChatResponseUsage,
+							previousChatResponse);
+					ChatResponse chatResponse = new ChatResponse(generations,
+							from(chatCompletion, accumulatedUsage, rateLimit));
 
-				observationContext.setResponse(chatResponse);
+					observationContext.setResponse(chatResponse);
 
-				return chatResponse;
+					return chatResponse;
 
-			});
+				});
 
 		return response;
 	}
@@ -307,6 +309,7 @@ public final class OpenAiChatModel implements ChatModel {
 	 * <p>
 	 * 每次订阅独立建立 SDK 流、工具片段聚合状态和 Observation。
 	 * 输出仍是增量 ChatResponse；聚合出的完整回答仅通过回调补充观测上下文。
+	 *
 	 * @param prompt the prompt for the chat completion
 	 * @return a Flux of chat responses
 	 */
@@ -318,10 +321,10 @@ public final class OpenAiChatModel implements ChatModel {
 			ConcurrentHashMap<String, String> roleMap = new ConcurrentHashMap<>();
 			ConcurrentHashMap<String, String> reasoningMap = new ConcurrentHashMap<>();
 			final ChatModelObservationContext observationContext = ChatModelObservationContext.builder()
-				.prompt(prompt)
-				.provider(AiProvider.OPENAI.value())
-				.streaming(true)
-				.build();
+					.prompt(prompt)
+					.provider(AiProvider.OPENAI.value())
+					.streaming(true)
+					.build();
 			Observation observation = ChatModelObservationDocumentation.CHAT_MODEL_OPERATION.observation(
 					this.observationConvention, DEFAULT_OBSERVATION_CONVENTION, () -> observationContext,
 					this.observationRegistry);
@@ -343,15 +346,14 @@ public final class OpenAiChatModel implements ChatModel {
 			// Convert from AsyncStreamResponse<ChatCompletionChunk> to Flux<CCC>
 			Flux<ChatCompletionChunk> chunks = Flux.<ChatCompletionChunk>create(sink -> {
 				AsyncStreamResponse<ChatCompletionChunk> response = this.openAiClientAsync.chat()
-					.completions()
-					.createStreaming(request, requestOptions);
+						.completions()
+						.createStreaming(request, requestOptions);
 				// 正常终止、异常终止或下游取消都会释放这次流响应；不会关闭可复用的 SDK 客户端。
 				sink.onDispose(response::close);
 				response.subscribe(sink::next).onCompleteFuture().whenComplete((unused, throwable) -> {
 					if (throwable != null) {
 						sink.error(throwable);
-					}
-					else {
+					} else {
 						sink.complete();
 					}
 				});
@@ -410,8 +412,8 @@ public final class OpenAiChatModel implements ChatModel {
 			// 5. 错误继续向订阅者传播；doFinally 覆盖完成、异常和取消，保证已启动的观测结束。
 			// contextWrite 供上游订阅链读取当前模型 Observation，不表示所有回调自动处在同一线程 Scope。
 			Flux<ChatResponse> observedResponses = chatResponses.doOnError(observation::error)
-				.doFinally(s -> observation.stop())
-				.contextWrite(ctx -> ctx.put(ObservationThreadLocalAccessor.KEY, observation));
+					.doFinally(s -> observation.stop())
+					.contextWrite(ctx -> ctx.put(ObservationThreadLocalAccessor.KEY, observation));
 
 			// MessageAggregator 旁路累积消息，正常完成时回填完整响应；不会把增量 Flux 改成单条最终结果。
 			return new MessageAggregator().aggregate(observedResponses, observationContext::setResponse);
@@ -424,7 +426,7 @@ public final class OpenAiChatModel implements ChatModel {
 	 * 供上层选择是否执行；这里只做数据映射，工具回调不会在此触发。
 	 */
 	private Generation buildGeneration(ChatCompletion.Choice choice, Map<String, Object> metadata,
-			ChatCompletionCreateParams request) {
+									   ChatCompletionCreateParams request) {
 		ChatCompletionMessage message = choice.message();
 		Map<String, Object> assistantMessageMetadata = new LinkedHashMap<>(metadata);
 		// 兼容服务的工具调用扩展字段按调用 id 保存；历史消息再次发送时从 metadata 恢复到协议字段。
@@ -433,24 +435,24 @@ public final class OpenAiChatModel implements ChatModel {
 			assistantMessageMetadata.put(TOOL_CALL_ADDITIONAL_PROPERTIES_METADATA_KEY, toolCallAdditionalProperties);
 		}
 		List<AssistantMessage.ToolCall> toolCalls = message.toolCalls()
-			.map(list -> list.stream().filter(tc -> tc.function().isPresent()).map(tc -> {
-				var opt = tc.function();
-				if (opt.isEmpty()) {
-					return null;
-				}
-				var funcCall = opt.get();
-				var functionDef = funcCall.function();
-				String id = funcCall.id();
-				String name = functionDef.name();
-				String arguments = functionDef.arguments();
-				return new AssistantMessage.ToolCall(id, "function", name, arguments);
-			}).filter(Objects::nonNull).toList())
-			.orElse(List.of());
+				.map(list -> list.stream().filter(tc -> tc.function().isPresent()).map(tc -> {
+					var opt = tc.function();
+					if (opt.isEmpty()) {
+						return null;
+					}
+					var funcCall = opt.get();
+					var functionDef = funcCall.function();
+					String id = funcCall.id();
+					String name = functionDef.name();
+					String arguments = functionDef.arguments();
+					return new AssistantMessage.ToolCall(id, "function", name, arguments);
+				}).filter(Objects::nonNull).toList())
+				.orElse(List.of());
 
 		ChatCompletion.Choice.FinishReason.Value finishReasonValue = choice.finishReason().value();
 		var generationMetadataBuilder = ChatGenerationMetadata.builder()
-			.finishReason(finishReasonValue != ChatCompletion.Choice.FinishReason.Value._UNKNOWN
-					? finishReasonValue.name() : null);
+				.finishReason(finishReasonValue != ChatCompletion.Choice.FinishReason.Value._UNKNOWN
+						? finishReasonValue.name() : null);
 
 		String textContent = message.content().orElse("");
 
@@ -466,10 +468,10 @@ public final class OpenAiChatModel implements ChatModel {
 			Resource resource = new ByteArrayResource(audioData);
 			Media.builder().mimeType(MimeTypeUtils.parseMimeType(mimeType)).data(resource).id(audioOutput.id()).build();
 			media.add(Media.builder()
-				.mimeType(MimeTypeUtils.parseMimeType(mimeType))
-				.data(resource)
-				.id(audioOutput.id())
-				.build());
+					.mimeType(MimeTypeUtils.parseMimeType(mimeType))
+					.data(resource)
+					.id(audioOutput.id())
+					.build());
 			if (!StringUtils.hasText(textContent)) {
 				textContent = audioOutput.transcript();
 			}
@@ -480,31 +482,30 @@ public final class OpenAiChatModel implements ChatModel {
 		// Unwrap Optional values so downstream repositories (Neo4j, MongoDB, JDBC,
 		// etc.) can serialize the metadata map without failing on java.util.Optional.
 		assistantMessageMetadata
-			.replaceAll((key, value) -> value instanceof Optional<?> optional ? optional.orElse(null) : value);
+				.replaceAll((key, value) -> value instanceof Optional<?> optional ? optional.orElse(null) : value);
 
 		var assistantMessage = AssistantMessage.builder()
-			.content(textContent)
-			.properties(assistantMessageMetadata)
-			.toolCalls(toolCalls)
-			.media(media)
-			.build();
+				.content(textContent)
+				.properties(assistantMessageMetadata)
+				.toolCalls(toolCalls)
+				.media(media)
+				.build();
 		return new Generation(assistantMessage, generationMetadataBuilder.build());
 	}
 
 	private Map<String, String> extractToolCallAdditionalProperties(ChatCompletionMessage message) {
 		Map<String, String> result = new LinkedHashMap<>();
 		message.toolCalls()
-			.ifPresent(toolCalls -> toolCalls.forEach(toolCall -> toolCall.function().ifPresent(functionToolCall -> {
-				Map<String, JsonValue> props = functionToolCall._additionalProperties();
-				if (!CollectionUtils.isEmpty(props)) {
-					try {
-						result.put(functionToolCall.id(), objectMapper.writeValueAsString(props));
+				.ifPresent(toolCalls -> toolCalls.forEach(toolCall -> toolCall.function().ifPresent(functionToolCall -> {
+					Map<String, JsonValue> props = functionToolCall._additionalProperties();
+					if (!CollectionUtils.isEmpty(props)) {
+						try {
+							result.put(functionToolCall.id(), objectMapper.writeValueAsString(props));
+						} catch (JsonProcessingException ex) {
+							throw new RuntimeException(ex);
+						}
 					}
-					catch (JsonProcessingException ex) {
-						throw new RuntimeException(ex);
-					}
-				}
-			})));
+				})));
 		return result;
 	}
 
@@ -513,18 +514,17 @@ public final class OpenAiChatModel implements ChatModel {
 		result.model();
 		result.id();
 		ChatResponseMetadata.Builder metadataBuilder = ChatResponseMetadata.builder()
-			.id(result.id())
-			.usage(usage)
-			.model(result.model())
-			.rateLimit(rateLimit)
-			.keyValue("created", getCreated(result));
+				.id(result.id())
+				.usage(usage)
+				.model(result.model())
+				.rateLimit(rateLimit)
+				.keyValue("created", getCreated(result));
 
 		result._additionalProperties().forEach((key, jsonValue) -> {
 			try {
 				Object value = JacksonUtils.getDefaultJsonMapper().convertValue(jsonValue, Object.class);
 				metadataBuilder.keyValue(key, value);
-			}
-			catch (Exception e) {
+			} catch (Exception e) {
 				if (logger.isErrorEnabled()) {
 					logger.error("Error parsing JSON value for key '" + key + "': " + jsonValue, e);
 				}
@@ -543,8 +543,7 @@ public final class OpenAiChatModel implements ChatModel {
 	private long getCreated(ChatCompletion result) {
 		try {
 			return result.created();
-		}
-		catch (OpenAIInvalidDataException ex) {
+		} catch (OpenAIInvalidDataException ex) {
 			return 0L;
 		}
 	}
@@ -563,16 +562,16 @@ public final class OpenAiChatModel implements ChatModel {
 	 * silently truncating the count (which would corrupt downstream cost/usage tracking
 	 * with a plausible-looking but wrong number) or letting a bare
 	 * {@link ArithmeticException} propagate.
+	 *
 	 * @param fieldName the name of the usage field being converted, for diagnostics
-	 * @param value the upstream token count
+	 * @param value     the upstream token count
 	 * @return the value narrowed to an {@code int}
 	 * @throws IllegalStateException if {@code value} is outside the {@code int} range
 	 */
 	private static int toIntTokenCount(String fieldName, long value) {
 		try {
 			return Math.toIntExact(value);
-		}
-		catch (ArithmeticException ex) {
+		} catch (ArithmeticException ex) {
 			throw new IllegalStateException(
 					"OpenAI-compatible provider returned an out-of-range " + fieldName + " value: " + value, ex);
 		}
@@ -592,6 +591,7 @@ public final class OpenAiChatModel implements ChatModel {
 	 * <p>
 	 * 协议映射分三部分：消息角色与多模态内容、模型生成参数、工具定义及兼容服务扩展字段。
 	 * 本方法只构造 SDK 参数；连接地址和凭据属于已创建客户端，timeout 另外进入 RequestOptions。
+	 *
 	 * @param prompt the prompt containing messages and options
 	 * @param stream whether this is a streaming request
 	 * @return the chat completion create parameters
@@ -611,207 +611,195 @@ public final class OpenAiChatModel implements ChatModel {
 
 		// 第一阶段：按原有顺序转换消息。一条 TOOL 消息可能含多个结果，因此先返回列表，最后展平。
 		List<ChatCompletionMessageParam> chatCompletionMessageParams = prompt.getInstructions()
-			.stream()
-			.map(message -> {
-				if (message.getMessageType() == MessageType.USER || message.getMessageType() == MessageType.SYSTEM) {
-					// USER/SYSTEM 共用 SDK 的 user 参数构建器，下面显式设置 wire role 保留实际角色。
-					// Handle simple text content for user and system messages
-					ChatCompletionUserMessageParam.Builder builder = ChatCompletionUserMessageParam.builder();
+				.stream()
+				.map(message -> {
+					if (message.getMessageType() == MessageType.USER || message.getMessageType() == MessageType.SYSTEM) {
+						// USER/SYSTEM 共用 SDK 的 user 参数构建器，下面显式设置 wire role 保留实际角色。
+						// Handle simple text content for user and system messages
+						ChatCompletionUserMessageParam.Builder builder = ChatCompletionUserMessageParam.builder();
 
-					if (message instanceof UserMessage userMessage
-							&& !CollectionUtils.isEmpty(userMessage.getMedia())) {
-						// 多模态仅在 UserMessage 分支读取；文本和各媒体成为同一条消息中的 content parts。
-						// Handle media content (images, audio, files)
-						List<ChatCompletionContentPart> parts = new ArrayList<>();
+						if (message instanceof UserMessage userMessage
+								&& !CollectionUtils.isEmpty(userMessage.getMedia())) {
+							// 多模态仅在 UserMessage 分支读取；文本和各媒体成为同一条消息中的 content parts。
+							// Handle media content (images, audio, files)
+							List<ChatCompletionContentPart> parts = new ArrayList<>();
 
-						String messageText = message.getText();
-						if (messageText != null && !messageText.isEmpty()) {
-							parts.add(ChatCompletionContentPart
-								.ofText(ChatCompletionContentPartText.builder().text(messageText).build()));
-						}
-
-						// Add media content parts
-						userMessage.getMedia().forEach(media -> {
-							String mimeType = media.getMimeType().toString();
-							if (mimeType.startsWith("image/")) {
-								// URL 直接传递，byte[] 编成 data URL；框架不会在此主动下载远程图片。
-								if (media.getData() instanceof java.net.URI uri) {
-									parts.add(ChatCompletionContentPart
-										.ofImageUrl(ChatCompletionContentPartImage.builder()
-											.imageUrl(ChatCompletionContentPartImage.ImageUrl.builder()
-												.url(uri.toString())
-												.build())
-											.build()));
-								}
-								else if (media.getData() instanceof String text) {
-									// The org.springframework.ai.content.Media object
-									// should store the URL as a java.net.URI but it
-									// transforms it to String somewhere along the way,
-									// for example in its Builder class. So, we accept
-									// String as well here for image URLs.
-									parts.add(ChatCompletionContentPart
-										.ofImageUrl(ChatCompletionContentPartImage.builder()
-											.imageUrl(
-													ChatCompletionContentPartImage.ImageUrl.builder().url(text).build())
-											.build()));
-								}
-								else if (media.getData() instanceof byte[] bytes) {
-									// Assume the bytes are an image. So, convert the
-									// bytes to a base64 encoded
-									ChatCompletionContentPartImage.ImageUrl.Builder imageUrlBuilder = ChatCompletionContentPartImage.ImageUrl
-										.builder();
-
-									imageUrlBuilder.url("data:" + mimeType + ";base64,"
-											+ Base64.getEncoder().encodeToString(bytes));
-									parts.add(ChatCompletionContentPart
-										.ofImageUrl(ChatCompletionContentPartImage.builder()
-											.imageUrl(imageUrlBuilder.build())
-											.build()));
-								}
-								else {
-									if (logger.isInfoEnabled()) {
-										logger.info("Could not process image media with data of type: "
-												+ media.getData().getClass().getSimpleName()
-												+ ". Only java.net.URI is supported for image URLs.");
-									}
-								}
-							}
-							else if (mimeType.startsWith("audio/")) {
-								// 当前转换要求音频数据是 byte[]；MIME 含 mp3 时标为 MP3，其余此分支标为 WAV。
+							String messageText = message.getText();
+							if (messageText != null && !messageText.isEmpty()) {
 								parts.add(ChatCompletionContentPart
-									.ofInputAudio(ChatCompletionContentPartInputAudio.builder()
-										.inputAudio(ChatCompletionContentPartInputAudio.builder()
-											.inputAudio(ChatCompletionContentPartInputAudio.InputAudio.builder()
-												.data(fromAudioData(media.getData()))
-												.format(mimeType.contains("mp3")
-														? ChatCompletionContentPartInputAudio.InputAudio.Format.MP3
-														: ChatCompletionContentPartInputAudio.InputAudio.Format.WAV)
-												.build())
-											.build()
-											.inputAudio())
-										.build()));
+										.ofText(ChatCompletionContentPartText.builder().text(messageText).build()));
 							}
-							else if ("application/pdf".equals(mimeType)) {
-								// PDF 使用 file 内容块；其他未专门处理的 MIME 在后续分支转成文本形式的数据 URL。
-								parts.add(ChatCompletionContentPart.ofFile(ChatCompletionContentPart.File.builder()
-									.file(ChatCompletionContentPart.File.FileObject.builder()
-										.filename(media.getName())
-										.fileData(fromMediaData(media.getMimeType(), media.getData()))
-										.build())
-									.build()));
-							}
-							else {
-								// Assume it's a file or other media type represented as a
-								// data URL
-								parts.add(ChatCompletionContentPart.ofText(ChatCompletionContentPartText.builder()
-									.text(fromMediaData(media.getMimeType(), media.getData()))
-									.build()));
-							}
-						});
-						builder.contentOfArrayOfContentParts(parts);
-					}
-					else {
-						// Simple text message
-						String messageText = message.getText();
-						if (messageText != null) {
-							builder.content(ChatCompletionContentPartText.builder().text(messageText).build().text());
-						}
-					}
 
-					if (message.getMessageType() == MessageType.USER) {
-						builder.role(JsonValue.from(MessageType.USER.getValue()));
-					}
-					else {
-						builder.role(JsonValue.from(MessageType.SYSTEM.getValue()));
-					}
+							// Add media content parts
+							userMessage.getMedia().forEach(media -> {
+								String mimeType = media.getMimeType().toString();
+								if (mimeType.startsWith("image/")) {
+									// URL 直接传递，byte[] 编成 data URL；框架不会在此主动下载远程图片。
+									if (media.getData() instanceof java.net.URI uri) {
+										parts.add(ChatCompletionContentPart
+												.ofImageUrl(ChatCompletionContentPartImage.builder()
+														.imageUrl(ChatCompletionContentPartImage.ImageUrl.builder()
+																.url(uri.toString())
+																.build())
+														.build()));
+									} else if (media.getData() instanceof String text) {
+										// The org.springframework.ai.content.Media object
+										// should store the URL as a java.net.URI but it
+										// transforms it to String somewhere along the way,
+										// for example in its Builder class. So, we accept
+										// String as well here for image URLs.
+										parts.add(ChatCompletionContentPart
+												.ofImageUrl(ChatCompletionContentPartImage.builder()
+														.imageUrl(
+																ChatCompletionContentPartImage.ImageUrl.builder().url(text).build())
+														.build()));
+									} else if (media.getData() instanceof byte[] bytes) {
+										// Assume the bytes are an image. So, convert the
+										// bytes to a base64 encoded
+										ChatCompletionContentPartImage.ImageUrl.Builder imageUrlBuilder = ChatCompletionContentPartImage.ImageUrl
+												.builder();
 
-					return List.of(ChatCompletionMessageParam.ofUser(builder.build()));
-				}
-				else if (message.getMessageType() == MessageType.ASSISTANT) {
-					// 回放历史 AssistantMessage：文本、工具调用和 reasoning 扩展字段都参与下一轮请求。
-					var assistantMessage = (AssistantMessage) message;
-					ChatCompletionAssistantMessageParam.Builder builder = ChatCompletionAssistantMessageParam.builder()
-						.role(JsonValue.from(MessageType.ASSISTANT.getValue()));
-
-					if (assistantMessage.getText() != null) {
-						builder.content(ChatCompletionAssistantMessageParam.builder()
-							.content(assistantMessage.getText())
-							.build()
-							.content());
-					}
-
-					if (!CollectionUtils.isEmpty(assistantMessage.getToolCalls())) {
-						Map<String, String> toolCallAdditionalProperties = toolCallAdditionalPropertiesFromMetadata(
-								assistantMessage);
-
-						List<ChatCompletionMessageToolCall> toolCalls = assistantMessage.getToolCalls()
-							.stream()
-							.map(toolCall -> {
-								ChatCompletionMessageFunctionToolCall.Builder toolCallBuilder = ChatCompletionMessageFunctionToolCall
-									.builder()
-									.id(toolCall.id())
-									.function(ChatCompletionMessageFunctionToolCall.Function.builder()
-										.name(toolCall.name())
-										.arguments(toolCall.arguments())
-										.build());
-
-								String jsonProps = toolCallAdditionalProperties.get(toolCall.id());
-								if (StringUtils.hasText(jsonProps)) {
-									Map<String, JsonValue> additionalProperties = new LinkedHashMap<>();
-									try {
-										objectMapper.readValue(jsonProps, MAP_TYPE_REF)
-											.forEach((k, v) -> additionalProperties.put(k, JsonValue.from(v)));
+										imageUrlBuilder.url("data:" + mimeType + ";base64,"
+												+ Base64.getEncoder().encodeToString(bytes));
+										parts.add(ChatCompletionContentPart
+												.ofImageUrl(ChatCompletionContentPartImage.builder()
+														.imageUrl(imageUrlBuilder.build())
+														.build()));
+									} else {
+										if (logger.isInfoEnabled()) {
+											logger.info("Could not process image media with data of type: "
+													+ media.getData().getClass().getSimpleName()
+													+ ". Only java.net.URI is supported for image URLs.");
+										}
 									}
-									catch (JsonProcessingException ex) {
-										throw new IllegalStateException("Conversion from JSON to %s failed"
-											.formatted(MAP_TYPE_REF.getType().getTypeName()), ex);
-									}
-									toolCallBuilder.putAllAdditionalProperties(additionalProperties);
+								} else if (mimeType.startsWith("audio/")) {
+									// 当前转换要求音频数据是 byte[]；MIME 含 mp3 时标为 MP3，其余此分支标为 WAV。
+									parts.add(ChatCompletionContentPart
+											.ofInputAudio(ChatCompletionContentPartInputAudio.builder()
+													.inputAudio(ChatCompletionContentPartInputAudio.builder()
+															.inputAudio(ChatCompletionContentPartInputAudio.InputAudio.builder()
+																	.data(fromAudioData(media.getData()))
+																	.format(mimeType.contains("mp3")
+																			? ChatCompletionContentPartInputAudio.InputAudio.Format.MP3
+																			: ChatCompletionContentPartInputAudio.InputAudio.Format.WAV)
+																	.build())
+															.build()
+															.inputAudio())
+													.build()));
+								} else if ("application/pdf".equals(mimeType)) {
+									// PDF 使用 file 内容块；其他未专门处理的 MIME 在后续分支转成文本形式的数据 URL。
+									parts.add(ChatCompletionContentPart.ofFile(ChatCompletionContentPart.File.builder()
+											.file(ChatCompletionContentPart.File.FileObject.builder()
+													.filename(media.getName())
+													.fileData(fromMediaData(media.getMimeType(), media.getData()))
+													.build())
+											.build()));
+								} else {
+									// Assume it's a file or other media type represented as a
+									// data URL
+									parts.add(ChatCompletionContentPart.ofText(ChatCompletionContentPartText.builder()
+											.text(fromMediaData(media.getMimeType(), media.getData()))
+											.build()));
 								}
-								return ChatCompletionMessageToolCall.ofFunction(toolCallBuilder.build());
-							})
-							.toList();
+							});
+							builder.contentOfArrayOfContentParts(parts);
+						} else {
+							// Simple text message
+							String messageText = message.getText();
+							if (messageText != null) {
+								builder.content(ChatCompletionContentPartText.builder().text(messageText).build().text());
+							}
+						}
 
-						builder.toolCalls(toolCalls);
+						if (message.getMessageType() == MessageType.USER) {
+							builder.role(JsonValue.from(MessageType.USER.getValue()));
+						} else {
+							builder.role(JsonValue.from(MessageType.SYSTEM.getValue()));
+						}
+
+						return List.of(ChatCompletionMessageParam.ofUser(builder.build()));
+					} else if (message.getMessageType() == MessageType.ASSISTANT) {
+						// 回放历史 AssistantMessage：文本、工具调用和 reasoning 扩展字段都参与下一轮请求。
+						var assistantMessage = (AssistantMessage) message;
+						ChatCompletionAssistantMessageParam.Builder builder = ChatCompletionAssistantMessageParam.builder()
+								.role(JsonValue.from(MessageType.ASSISTANT.getValue()));
+
+						if (assistantMessage.getText() != null) {
+							builder.content(ChatCompletionAssistantMessageParam.builder()
+									.content(assistantMessage.getText())
+									.build()
+									.content());
+						}
+
+						if (!CollectionUtils.isEmpty(assistantMessage.getToolCalls())) {
+							Map<String, String> toolCallAdditionalProperties = toolCallAdditionalPropertiesFromMetadata(
+									assistantMessage);
+
+							List<ChatCompletionMessageToolCall> toolCalls = assistantMessage.getToolCalls()
+									.stream()
+									.map(toolCall -> {
+										ChatCompletionMessageFunctionToolCall.Builder toolCallBuilder = ChatCompletionMessageFunctionToolCall
+												.builder()
+												.id(toolCall.id())
+												.function(ChatCompletionMessageFunctionToolCall.Function.builder()
+														.name(toolCall.name())
+														.arguments(toolCall.arguments())
+														.build());
+
+										String jsonProps = toolCallAdditionalProperties.get(toolCall.id());
+										if (StringUtils.hasText(jsonProps)) {
+											Map<String, JsonValue> additionalProperties = new LinkedHashMap<>();
+											try {
+												objectMapper.readValue(jsonProps, MAP_TYPE_REF)
+														.forEach((k, v) -> additionalProperties.put(k, JsonValue.from(v)));
+											} catch (JsonProcessingException ex) {
+												throw new IllegalStateException("Conversion from JSON to %s failed"
+														.formatted(MAP_TYPE_REF.getType().getTypeName()), ex);
+											}
+											toolCallBuilder.putAllAdditionalProperties(additionalProperties);
+										}
+										return ChatCompletionMessageToolCall.ofFunction(toolCallBuilder.build());
+									})
+									.toList();
+
+							builder.toolCalls(toolCalls);
+						}
+
+						// Replay reasoning content only when present and not opted out -
+						// plain OpenAI is unaffected
+						Object reasoningContent = assistantMessage.getMetadata().get(REASONING_CONTENT);
+						if (replayReasoningContent && reasoningContent instanceof String reasoning
+								&& StringUtils.hasText(reasoning)) {
+							// "reasoning_content" is the wire field; REASONING_CONTENT is the
+							// metadata key
+							builder.putAdditionalProperty("reasoning_content", JsonValue.from(reasoning));
+						}
+
+						return List.of(ChatCompletionMessageParam.ofAssistant(builder.build()));
+					} else if (message.getMessageType() == MessageType.TOOL) {
+						// 每个执行结果以 tool_call_id 对应上一轮 assistant 的工具调用，不能只发送结果文本。
+						ToolResponseMessage toolMessage = (ToolResponseMessage) message;
+
+						ChatCompletionToolMessageParam.Builder builder = ChatCompletionToolMessageParam.builder();
+						builder.content(toolMessage.getText() != null ? toolMessage.getText() : "");
+						builder.role(JsonValue.from(MessageType.TOOL.getValue()));
+
+						if (toolMessage.getResponses().isEmpty()) {
+							return List.of(ChatCompletionMessageParam.ofTool(builder.build()));
+						}
+						return toolMessage.getResponses().stream().map(response -> {
+							String callId = response.id();
+							String callResponse = response.responseData();
+
+							return ChatCompletionMessageParam
+									.ofTool(builder.toolCallId(callId).content(callResponse).build());
+						}).toList();
+					} else {
+						throw new IllegalArgumentException("Unsupported message type: " + message.getMessageType());
 					}
-
-					// Replay reasoning content only when present and not opted out -
-					// plain OpenAI is unaffected
-					Object reasoningContent = assistantMessage.getMetadata().get(REASONING_CONTENT);
-					if (replayReasoningContent && reasoningContent instanceof String reasoning
-							&& StringUtils.hasText(reasoning)) {
-						// "reasoning_content" is the wire field; REASONING_CONTENT is the
-						// metadata key
-						builder.putAdditionalProperty("reasoning_content", JsonValue.from(reasoning));
-					}
-
-					return List.of(ChatCompletionMessageParam.ofAssistant(builder.build()));
-				}
-				else if (message.getMessageType() == MessageType.TOOL) {
-					// 每个执行结果以 tool_call_id 对应上一轮 assistant 的工具调用，不能只发送结果文本。
-					ToolResponseMessage toolMessage = (ToolResponseMessage) message;
-
-					ChatCompletionToolMessageParam.Builder builder = ChatCompletionToolMessageParam.builder();
-					builder.content(toolMessage.getText() != null ? toolMessage.getText() : "");
-					builder.role(JsonValue.from(MessageType.TOOL.getValue()));
-
-					if (toolMessage.getResponses().isEmpty()) {
-						return List.of(ChatCompletionMessageParam.ofTool(builder.build()));
-					}
-					return toolMessage.getResponses().stream().map(response -> {
-						String callId = response.id();
-						String callResponse = response.responseData();
-
-						return ChatCompletionMessageParam
-							.ofTool(builder.toolCallId(callId).content(callResponse).build());
-					}).toList();
-				}
-				else {
-					throw new IllegalArgumentException("Unsupported message type: " + message.getMessageType());
-				}
-			})
-			.flatMap(List::stream)
-			.toList();
+				})
+				.flatMap(List::stream)
+				.toList();
 
 		// 第二阶段：只写已设置的生成参数；deploymentName 优先于 model，适配部署名寻址的服务。
 		ChatCompletionCreateParams.Builder builder = ChatCompletionCreateParams.builder();
@@ -822,8 +810,7 @@ public final class OpenAiChatModel implements ChatModel {
 		// name
 		if (requestOptions.getDeploymentName() != null) {
 			builder.model(requestOptions.getDeploymentName());
-		}
-		else if (requestOptions.getModel() != null) {
+		} else if (requestOptions.getModel() != null) {
 			builder.model(requestOptions.getModel());
 		}
 
@@ -832,11 +819,11 @@ public final class OpenAiChatModel implements ChatModel {
 		}
 		if (requestOptions.getLogitBias() != null) {
 			builder.logitBias(ChatCompletionCreateParams.LogitBias.builder()
-				.putAllAdditionalProperties(requestOptions.getLogitBias()
-					.entrySet()
-					.stream()
-					.collect(Collectors.toMap(Map.Entry::getKey, entry -> JsonValue.from(entry.getValue()))))
-				.build());
+					.putAllAdditionalProperties(requestOptions.getLogitBias()
+							.entrySet()
+							.stream()
+							.collect(Collectors.toMap(Map.Entry::getKey, entry -> JsonValue.from(entry.getValue()))))
+					.build());
 		}
 		if (requestOptions.getLogprobs() != null) {
 			builder.logprobs(requestOptions.getLogprobs());
@@ -855,9 +842,9 @@ public final class OpenAiChatModel implements ChatModel {
 		}
 		if (requestOptions.getOutputModalities() != null) {
 			builder.modalities(requestOptions.getOutputModalities()
-				.stream()
-				.map(modality -> ChatCompletionCreateParams.Modality.of(modality.toLowerCase(Locale.ROOT)))
-				.toList());
+					.stream()
+					.map(modality -> ChatCompletionCreateParams.Modality.of(modality.toLowerCase(Locale.ROOT)))
+					.toList());
 		}
 		if (requestOptions.getOutputAudio() != null) {
 			builder.audio(requestOptions.getOutputAudio().toChatCompletionAudioParam());
@@ -870,16 +857,14 @@ public final class OpenAiChatModel implements ChatModel {
 			ResponseFormat responseFormat = requestOptions.getResponseFormat();
 			if (responseFormat.getType().equals(ResponseFormat.Type.TEXT)) {
 				builder.responseFormat(ResponseFormatText.builder().build());
-			}
-			else if (responseFormat.getType().equals(ResponseFormat.Type.JSON_OBJECT)) {
+			} else if (responseFormat.getType().equals(ResponseFormat.Type.JSON_OBJECT)) {
 				builder.responseFormat(ResponseFormatJsonObject.builder().build());
-			}
-			else if (responseFormat.getType().equals(ResponseFormat.Type.JSON_SCHEMA)) {
+			} else if (responseFormat.getType().equals(ResponseFormat.Type.JSON_SCHEMA)) {
 				String jsonSchemaString = responseFormat.getJsonSchema() != null ? responseFormat.getJsonSchema() : "";
 				try {
 
 					ResponseFormatJsonSchema.JsonSchema.Builder jsonSchemaBuilder = ResponseFormatJsonSchema.JsonSchema
-						.builder();
+							.builder();
 					jsonSchemaBuilder.name("json_schema");
 					Boolean strict = responseFormat.getStrict();
 					jsonSchemaBuilder.strict(strict != null ? strict : true);
@@ -891,12 +876,10 @@ public final class OpenAiChatModel implements ChatModel {
 
 					builder.responseFormat(
 							ResponseFormatJsonSchema.builder().jsonSchema(jsonSchemaBuilder.build()).build());
-				}
-				catch (Exception e) {
+				} catch (Exception e) {
 					throw new IllegalArgumentException("Failed to parse JSON schema: " + jsonSchemaString, e);
 				}
-			}
-			else {
+			} else {
 				throw new IllegalArgumentException("Unsupported response format type: " + responseFormat.getType());
 			}
 		}
@@ -906,8 +889,7 @@ public final class OpenAiChatModel implements ChatModel {
 		if (requestOptions.getStop() != null && !requestOptions.getStop().isEmpty()) {
 			if (requestOptions.getStop().size() == 1) {
 				builder.stop(ChatCompletionCreateParams.Stop.ofString(requestOptions.getStop().get(0)));
-			}
-			else {
+			} else {
 				builder.stop(ChatCompletionCreateParams.Stop.ofStrings(requestOptions.getStop()));
 			}
 		}
@@ -935,11 +917,11 @@ public final class OpenAiChatModel implements ChatModel {
 		}
 		if (requestOptions.getMetadata() != null && !requestOptions.getMetadata().isEmpty()) {
 			builder.metadata(ChatCompletionCreateParams.Metadata.builder()
-				.putAllAdditionalProperties(requestOptions.getMetadata()
-					.entrySet()
-					.stream()
-					.collect(Collectors.toMap(Map.Entry::getKey, entry -> JsonValue.from(entry.getValue()))))
-				.build());
+					.putAllAdditionalProperties(requestOptions.getMetadata()
+							.entrySet()
+							.stream()
+							.collect(Collectors.toMap(Map.Entry::getKey, entry -> JsonValue.from(entry.getValue()))))
+					.build());
 		}
 		if (requestOptions.getServiceTier() != null) {
 			builder.serviceTier(ChatCompletionCreateParams.ServiceTier.of(requestOptions.getServiceTier()));
@@ -965,19 +947,18 @@ public final class OpenAiChatModel implements ChatModel {
 
 				if (!CollectionUtils.isEmpty(ops.additionalProperties())) {
 					Map<String, com.openai.core.JsonValue> nativeParams = ops.additionalProperties()
-						.entrySet()
-						.stream()
-						.map(e -> Map.entry(e.getKey(), com.openai.core.JsonValue.from(e.getValue())))
-						.collect(HashMap::new, (m, e) -> m.put(e.getKey(), e.getValue()), HashMap::putAll);
+							.entrySet()
+							.stream()
+							.map(e -> Map.entry(e.getKey(), com.openai.core.JsonValue.from(e.getValue())))
+							.collect(HashMap::new, (m, e) -> m.put(e.getKey(), e.getValue()), HashMap::putAll);
 
 					streamOptionsBuilder.putAllAdditionalProperties(nativeParams);
 				}
 				builder.streamOptions(streamOptionsBuilder.build());
-			}
-			else {
+			} else {
 				builder.streamOptions(ChatCompletionStreamOptions.builder()
-					.includeUsage(true) // Include usage by default for streaming
-					.build());
+						.includeUsage(true) // Include usage by default for streaming
+						.build());
 			}
 		}
 
@@ -986,30 +967,26 @@ public final class OpenAiChatModel implements ChatModel {
 		// Add the tool definitions to the request's tools parameter.
 		List<ToolDefinition> toolDefinitions = this.toolCallingManager.resolveToolDefinitions(requestOptions);
 		if (!CollectionUtils.isEmpty(toolDefinitions)) {
+			// 这里的作用其实就是将List<ToolDefinition>转换成OpenAI的Sdk中自带的List<ChatCompletionTool>
 			builder.tools(getChatCompletionTools(toolDefinitions, requestOptions));
 		}
 
 		if (requestOptions.getToolChoice() != null) {
 			if (requestOptions.getToolChoice() instanceof ChatCompletionToolChoiceOption toolChoiceOption) {
 				builder.toolChoice(toolChoiceOption);
-			}
-			else if (requestOptions.getToolChoice() instanceof String json) {
+			} else if (requestOptions.getToolChoice() instanceof String json) {
 				if (json.equals("auto")) {
 					builder.toolChoice(ChatCompletionToolChoiceOption.ofAuto(ChatCompletionToolChoiceOption.Auto.AUTO));
-				}
-				else if (json.equals("none")) {
+				} else if (json.equals("none")) {
 					builder.toolChoice(ChatCompletionToolChoiceOption.ofAuto(ChatCompletionToolChoiceOption.Auto.NONE));
-				}
-				else if (json.equals("required")) {
+				} else if (json.equals("required")) {
 					builder.toolChoice(
 							ChatCompletionToolChoiceOption.ofAuto(ChatCompletionToolChoiceOption.Auto.REQUIRED));
-				}
-				else {
+				} else {
 					try {
 						var node = JacksonUtils.getDefaultJsonMapper().readTree(json);
 						builder.toolChoice(parseToolChoice(node));
-					}
-					catch (Exception e) {
+					} catch (Exception e) {
 						throw new IllegalArgumentException("Failed to parse toolChoice JSON: " + json, e);
 					}
 				}
@@ -1020,9 +997,9 @@ public final class OpenAiChatModel implements ChatModel {
 		// providers
 		if (requestOptions.getExtraBody() != null && !requestOptions.getExtraBody().isEmpty()) {
 			Map<String, JsonValue> extraParams = requestOptions.getExtraBody()
-				.entrySet()
-				.stream()
-				.collect(Collectors.toMap(Map.Entry::getKey, entry -> JsonValue.from(entry.getValue())));
+					.entrySet()
+					.stream()
+					.collect(Collectors.toMap(Map.Entry::getKey, entry -> JsonValue.from(entry.getValue())));
 			builder.additionalBodyProperties(extraParams);
 		}
 
@@ -1034,6 +1011,7 @@ public final class OpenAiChatModel implements ChatModel {
 	 * <p>
 	 * 请求级 timeout 进入 SDK RequestOptions；未设置时让 SDK 使用客户端默认值。
 	 * 其他连接参数没有在此重新建客户端，运行时 options 不会重配连接地址、凭据或重试次数。
+	 *
 	 * @param prompt the prompt containing messages and options
 	 * @return a RequestOptions instance
 	 */
@@ -1069,8 +1047,8 @@ public final class OpenAiChatModel implements ChatModel {
 			case "function":
 				String functionName = node.get("function").get("name").asString();
 				ChatCompletionNamedToolChoice.Function func = ChatCompletionNamedToolChoice.Function.builder()
-					.name(functionName)
-					.build();
+						.name(functionName)
+						.build();
 				ChatCompletionNamedToolChoice named = ChatCompletionNamedToolChoice.builder().function(func).build();
 				return ChatCompletionToolChoiceOption.ofNamedToolChoice(named);
 			case "auto":
@@ -1098,21 +1076,20 @@ public final class OpenAiChatModel implements ChatModel {
 			// Assume the bytes are an image. So, convert the bytes to a base64 encoded
 			// following the prefix pattern.
 			return String.format("data:%s;base64,%s", mimeType.toString(), Base64.getEncoder().encodeToString(bytes));
-		}
-		else if (mediaContentData instanceof String text) {
+		} else if (mediaContentData instanceof String text) {
 			// Assume the text is a URLs or a base64 encoded image prefixed by the user.
 			return text;
-		}
-		else {
+		} else {
 			throw new IllegalArgumentException(
 					"Unsupported media data type: " + mediaContentData.getClass().getSimpleName());
 		}
 	}
 
+	// 这里的作用其实就是将List<ToolDefinition>转换成OpenAI的Sdk中自带的List<ChatCompletionTool>
 	private List<ChatCompletionTool> getChatCompletionTools(List<ToolDefinition> toolDefinitions,
-			@Nullable OpenAiChatOptions requestOptions) {
-		// strict 默认关闭；显式启用后将常规 Schema 的可选字段改为 required + 可空类型。
-		// 这里调整的是发送给模型的协议 Schema，不改变 Java 方法参数或本地工具执行方式。
+															@Nullable OpenAiChatOptions requestOptions) {
+		// strict默认关闭；显式启用后将常规Schema的可选字段改为required + 可空类型。
+		// 这里调整的是发送给模型的协议Schema，不改变Java方法参数或本地工具执行方式。
 		return toolDefinitions.stream().map(toolDefinition -> {
 			FunctionParameters.Builder parametersBuilder = FunctionParameters.builder();
 			// Defaults to false: OpenAI's strict mode requires every schema property to
@@ -1123,8 +1100,7 @@ public final class OpenAiChatModel implements ChatModel {
 			Boolean strictMode = false;
 			if (requestOptions != null && requestOptions.getStrict() != null) {
 				strictMode = requestOptions.getStrict();
-			}
-			else if (this.options != null && this.options.getStrict() != null) {
+			} else if (this.options != null && this.options.getStrict() != null) {
 				strictMode = this.options.getStrict();
 			}
 			if (!toolDefinition.inputSchema().isEmpty()) {
@@ -1138,23 +1114,24 @@ public final class OpenAiChatModel implements ChatModel {
 					}
 
 					// Add each property from the schema to the parameters
-					schemaMap
-						.forEach((key, value) -> parametersBuilder.putAdditionalProperty(key, JsonValue.from(value)));
-				}
-				catch (Exception e) {
+					schemaMap.forEach((key, value) -> parametersBuilder.putAdditionalProperty(key, JsonValue.from(value)));
+				} catch (Exception e) {
 					// 当前契约是记录 Schema 转换错误后继续构建定义，异常不会在这里直接向外抛出。
 					logger.error("Failed to parse tool schema", e);
 				}
 			}
 			FunctionDefinition functionDefinition = FunctionDefinition.builder()
-				.name(toolDefinition.name())
-				.description(toolDefinition.description())
-				.parameters(parametersBuilder.build())
-				.strict(strictMode)
-				.build();
+					.name(toolDefinition.name())
+					.description(toolDefinition.description())
+					.parameters(parametersBuilder.build())
+					.strict(strictMode)
+					.build();
 
-			return ChatCompletionTool
-				.ofFunction(ChatCompletionFunctionTool.builder().function(functionDefinition).build());
+			return ChatCompletionTool.ofFunction(
+					ChatCompletionFunctionTool
+							.builder()
+							.function(functionDefinition)
+							.build());
 		}).toList();
 	}
 
@@ -1268,8 +1245,7 @@ public final class OpenAiChatModel implements ChatModel {
 		Map<String, JsonValue> additionalProperties = choice.message()._additionalProperties();
 		if (additionalProperties.get("reasoning_content") != null) {
 			reasoningContent = (String) additionalProperties.get("reasoning_content").asString().orElse("");
-		}
-		else {
+		} else {
 			if (additionalProperties.get("reasoning") != null) {
 				reasoningContent = (String) additionalProperties.get("reasoning").asString().orElse("");
 			}
@@ -1279,6 +1255,7 @@ public final class OpenAiChatModel implements ChatModel {
 
 	/**
 	 * Use the provided convention for reporting observation data
+	 *
 	 * @param observationConvention The provided convention
 	 */
 	public void setObservationConvention(ChatModelObservationConvention observationConvention) {
@@ -1296,9 +1273,10 @@ public final class OpenAiChatModel implements ChatModel {
 	 */
 	private Prompt buildRequestPrompt(Prompt prompt) {
 		if (prompt.getOptions() == null) {
+			// 如果Prompt中不带ChatOptions即使用默认为具体模型配置的
 			return prompt.mutate().chatOptions(this.getOptions()).build();
-		}
-		else {
+		} else {
+			// 如果Prompt中带ChatOptions即使用
 			return prompt;
 		}
 	}
@@ -1330,19 +1308,19 @@ public final class OpenAiChatModel implements ChatModel {
 				chunk.usage().ifPresent(builder::usage);
 				chunk.serviceTier().ifPresent(builder::serviceTier);
 				chunk.choices()
-					.forEach(choice -> choices.compute(choice.index(),
-							(ix, c) -> c == null ? choice : mergeChoices(c, choice)));
+						.forEach(choice -> choices.compute(choice.index(),
+								(ix, c) -> c == null ? choice : mergeChoices(c, choice)));
 			}
 			return builder.choices(new ArrayList<>(choices.values())).build();
 		}
 
 		private static Choice mergeChoices(Choice c1, Choice c2) {
 			return Choice.builder()
-				.index(c1.index())
-				.finishReason(c1.finishReason().or(c2::finishReason))
-				.logprobs(c1.logprobs().or(c2::logprobs))
-				.delta(mergeDeltas(c1.delta(), c2.delta()))
-				.build();
+					.index(c1.index())
+					.finishReason(c1.finishReason().or(c2::finishReason))
+					.logprobs(c1.logprobs().or(c2::logprobs))
+					.delta(mergeDeltas(c1.delta(), c2.delta()))
+					.build();
 		}
 
 		private static Delta mergeDeltas(Delta left, Delta right) {
@@ -1367,8 +1345,8 @@ public final class OpenAiChatModel implements ChatModel {
 			// chunk's value.
 			for (String reasoningKey : List.of("reasoning_content", "reasoning")) {
 				stringProperty(right, reasoningKey).filter(StringUtils::hasLength)
-					.ifPresent(rightFragment -> deltaBuilder.putAdditionalProperty(reasoningKey,
-							JsonValue.from(stringProperty(left, reasoningKey).orElse("") + rightFragment)));
+						.ifPresent(rightFragment -> deltaBuilder.putAdditionalProperty(reasoningKey,
+								JsonValue.from(stringProperty(left, reasoningKey).orElse("") + rightFragment)));
 			}
 			return deltaBuilder.build();
 		}
@@ -1380,20 +1358,20 @@ public final class OpenAiChatModel implements ChatModel {
 		private static ToolCall mergeToolCalls(ToolCall previous, ToolCall current) {
 			// arguments 仍是 JSON 字符串片段，此处只拼接，不在 JSON 尚未完整时反序列化。
 			String arguments = Stream
-				.of(previous.function().flatMap(Function::arguments), current.function().flatMap(Function::arguments))
-				.flatMap(Optional::stream)
-				.collect(Collectors.joining());
+					.of(previous.function().flatMap(Function::arguments), current.function().flatMap(Function::arguments))
+					.flatMap(Optional::stream)
+					.collect(Collectors.joining());
 			return previous.toBuilder()
-				.id(firstWithText(previous.id(), current.id()))
-				.putAllAdditionalProperties(current._additionalProperties())
-				.function(previous.function()
-					.map(Function::toBuilder)
-					.orElseGet(Function::builder)
-					.name(firstWithText(previous.function().flatMap(Function::name),
-							current.function().flatMap(Function::name)))
-					.arguments(arguments)
-					.build())
-				.build();
+					.id(firstWithText(previous.id(), current.id()))
+					.putAllAdditionalProperties(current._additionalProperties())
+					.function(previous.function()
+							.map(Function::toBuilder)
+							.orElseGet(Function::builder)
+							.name(firstWithText(previous.function().flatMap(Function::name),
+									current.function().flatMap(Function::name)))
+							.arguments(arguments)
+							.build())
+					.build();
 		}
 
 		private static String firstWithText(Optional<String> first, Optional<String> second) {
@@ -1414,45 +1392,44 @@ public final class OpenAiChatModel implements ChatModel {
 
 				choiceBuilder.finishReason(ChatCompletion.Choice.FinishReason.of(""));
 				cccc.finishReason()
-					.ifPresent(finishReason -> choiceBuilder.finishReason(ChatCompletion.Choice.FinishReason
-						.of(finishReason.value().name().toLowerCase(Locale.ROOT))));
+						.ifPresent(finishReason -> choiceBuilder.finishReason(ChatCompletion.Choice.FinishReason
+								.of(finishReason.value().name().toLowerCase(Locale.ROOT))));
 
 				if (cccc.logprobs().isPresent()) {
 					var logprobs = cccc.logprobs().get();
 					choiceBuilder.logprobs(ChatCompletion.Choice.Logprobs.builder()
-						.content(logprobs.content())
-						.refusal(logprobs.refusal())
-						.build());
-				}
-				else {
+							.content(logprobs.content())
+							.refusal(logprobs.refusal())
+							.build());
+				} else {
 					choiceBuilder.logprobs(
 							ChatCompletion.Choice.Logprobs.builder().content(List.of()).refusal(List.of()).build());
 				}
 
 				ChatCompletionMessage.Builder msgBuilder = ChatCompletionMessage.builder()
-					.content(cccc.delta().content())
-					.refusal(cccc.delta().refusal())
-					// Carry over provider-specific delta fields (e.g. reasoning_content)
-					// so they are readable on the message, as in the non-streaming path.
-					.putAllAdditionalProperties(cccc.delta()._additionalProperties());
+						.content(cccc.delta().content())
+						.refusal(cccc.delta().refusal())
+						// Carry over provider-specific delta fields (e.g. reasoning_content)
+						// so they are readable on the message, as in the non-streaming path.
+						.putAllAdditionalProperties(cccc.delta()._additionalProperties());
 				cccc.delta().toolCalls().ifPresent(ccctcs -> {
 					msgBuilder.toolCalls(ccctcs.stream().map(tc -> {
 						ChatCompletionMessageFunctionToolCall.Builder toolCallBuilder = ChatCompletionMessageFunctionToolCall
-							.builder();
+								.builder();
 						Function function = tc.function()
-							.orElseThrow(() -> new IllegalStateException("Tool call function is missing"));
+								.orElseThrow(() -> new IllegalStateException("Tool call function is missing"));
 						String id = tc.id()
-							.filter(StringUtils::hasText)
-							.orElseThrow(() -> new IllegalStateException("Tool call id is missing"));
+								.filter(StringUtils::hasText)
+								.orElseThrow(() -> new IllegalStateException("Tool call id is missing"));
 						String name = function.name()
-							.filter(StringUtils::hasText)
-							.orElseThrow(() -> new IllegalStateException("Tool call function name is missing"));
+								.filter(StringUtils::hasText)
+								.orElseThrow(() -> new IllegalStateException("Tool call function name is missing"));
 						toolCallBuilder.putAllAdditionalProperties(tc._additionalProperties());
 						toolCallBuilder.id(id);
 						toolCallBuilder.function(ChatCompletionMessageFunctionToolCall.Function.builder()
-							.name(name)
-							.arguments(function.arguments().orElse(""))
-							.build());
+								.name(name)
+								.arguments(function.arguments().orElse(""))
+								.build());
 						return ChatCompletionMessageToolCall.ofFunction(toolCallBuilder.build());
 					}).toList());
 				});
@@ -1461,14 +1438,14 @@ public final class OpenAiChatModel implements ChatModel {
 			}).toList();
 
 			return ChatCompletion.builder()
-				.id(chunk.id())
-				.choices(choices)
-				.created(getCreated(chunk))
-				.model(chunk.model())
-				.usage(chunk.usage()
-					.orElse(CompletionUsage.builder().promptTokens(0).completionTokens(0).totalTokens(0).build()))
-				.putAllAdditionalProperties(chunk._additionalProperties())
-				.build();
+					.id(chunk.id())
+					.choices(choices)
+					.created(getCreated(chunk))
+					.model(chunk.model())
+					.usage(chunk.usage()
+							.orElse(CompletionUsage.builder().promptTokens(0).completionTokens(0).totalTokens(0).build()))
+					.putAllAdditionalProperties(chunk._additionalProperties())
+					.build();
 		}
 
 		/**
@@ -1478,8 +1455,7 @@ public final class OpenAiChatModel implements ChatModel {
 		private static long getCreated(ChatCompletionChunk chunk) {
 			try {
 				return chunk.created();
-			}
-			catch (OpenAIInvalidDataException ex) {
+			} catch (OpenAIInvalidDataException ex) {
 				return 0L;
 			}
 		}
@@ -1536,6 +1512,7 @@ public final class OpenAiChatModel implements ChatModel {
 		 * This applies only to the JSON schema response format and is distinct from
 		 * {@link OpenAiChatOptions.Builder#strict(Boolean)}, which controls strict mode
 		 * for tool/function calling.
+		 *
 		 * @return the strict flag, or {@code null} if not configured
 		 */
 		public @Nullable Boolean getStrict() {
@@ -1591,6 +1568,7 @@ public final class OpenAiChatModel implements ChatModel {
 			 * <p>
 			 * Not to be confused with {@link OpenAiChatOptions.Builder#strict(Boolean)},
 			 * which applies to tool/function calling rather than response format.
+			 *
 			 * @param strict the strict flag
 			 * @return this builder
 			 */
@@ -1655,6 +1633,7 @@ public final class OpenAiChatModel implements ChatModel {
 
 		/**
 		 * Sets the synchronous OpenAI client.
+		 *
 		 * @param openAiClient the synchronous client
 		 * @return this builder
 		 */
@@ -1665,6 +1644,7 @@ public final class OpenAiChatModel implements ChatModel {
 
 		/**
 		 * Sets the asynchronous OpenAI client.
+		 *
 		 * @param openAiClientAsync the asynchronous client
 		 * @return this builder
 		 */
@@ -1675,6 +1655,7 @@ public final class OpenAiChatModel implements ChatModel {
 
 		/**
 		 * Sets the chat options.
+		 *
 		 * @param options the chat options
 		 * @return this builder
 		 */
@@ -1687,6 +1668,7 @@ public final class OpenAiChatModel implements ChatModel {
 		 * Sets the tool calling manager used for internal tool execution.
 		 * <p>
 		 * 当前模型实际只使用该管理器解析工具定义；本地执行与多轮调用已由上层 Advisor 负责。
+		 *
 		 * @param toolCallingManager the tool calling manager
 		 * @return this builder
 		 * @deprecated since 2.0.0 for removal in 3.0.0 — internal tool execution in
@@ -1701,6 +1683,7 @@ public final class OpenAiChatModel implements ChatModel {
 
 		/**
 		 * Sets the observation registry for metrics and tracing.
+		 *
 		 * @param observationRegistry the observation registry
 		 * @return this builder
 		 */
@@ -1741,6 +1724,7 @@ public final class OpenAiChatModel implements ChatModel {
 
 		/**
 		 * Builds a new {@link OpenAiChatModel} instance.
+		 *
 		 * @return the configured chat model
 		 */
 		public OpenAiChatModel build() {
@@ -1750,35 +1734,60 @@ public final class OpenAiChatModel implements ChatModel {
 			ObservationRegistry resolvedObservationRegistry = Objects.requireNonNullElse(this.observationRegistry,
 					ObservationRegistry.NOOP);
 
-			OpenAIClient resolvedClient = Objects.requireNonNullElseGet(this.openAiClient,
-					() -> OpenAiSetup.setupSyncClient(resolvedOptions.getBaseUrl(), resolvedOptions.getApiKey(),
-							resolvedOptions.getCredential(), resolvedOptions.getMicrosoftDeploymentName(),
-							resolvedOptions.getMicrosoftFoundryServiceVersion(), resolvedOptions.getOrganizationId(),
-							resolvedOptions.isMicrosoftFoundry(), resolvedOptions.isGitHubModels(),
+			// 这里其实就是一个兜底，如果openAiClient为空，就再调用OpenAiSetup.setupSyncClient创建OpenAIClientImpl
+			OpenAIClient resolvedClient = Objects.requireNonNullElseGet(
+					this.openAiClient,
+					() -> OpenAiSetup.setupSyncClient(
+							resolvedOptions.getBaseUrl(),
+							resolvedOptions.getApiKey(),
+							resolvedOptions.getCredential(),
+							resolvedOptions.getMicrosoftDeploymentName(),
+							resolvedOptions.getMicrosoftFoundryServiceVersion(),
+							resolvedOptions.getOrganizationId(),
+							resolvedOptions.isMicrosoftFoundry(),
+							resolvedOptions.isGitHubModels(),
 							resolvedOptions.getModel(),
 							Objects.requireNonNullElse(resolvedOptions.getTimeout(),
 									AbstractOpenAiOptions.DEFAULT_TIMEOUT),
-							resolvedOptions.getMaxRetries(), resolvedOptions.getProxy(),
-							resolvedOptions.getCustomHeaders(), resolvedObservationRegistry, this.meterRegistry,
+							resolvedOptions.getMaxRetries(),
+							resolvedOptions.getProxy(),
+							resolvedOptions.getCustomHeaders(),
+							resolvedObservationRegistry,
+							this.meterRegistry,
 							this.httpClientCustomizers));
 
-			OpenAIClientAsync resolvedClientAsync = Objects.requireNonNullElseGet(this.openAiClientAsync,
-					() -> OpenAiSetup.setupAsyncClient(resolvedOptions.getBaseUrl(), resolvedOptions.getApiKey(),
-							resolvedOptions.getCredential(), resolvedOptions.getMicrosoftDeploymentName(),
-							resolvedOptions.getMicrosoftFoundryServiceVersion(), resolvedOptions.getOrganizationId(),
-							resolvedOptions.isMicrosoftFoundry(), resolvedOptions.isGitHubModels(),
+			// 这里其实就是一个兜底，如果openAiClient为空，就再调用OpenAiSetup.setupSyncClient创建OpenAIClientAsyncImpl
+			OpenAIClientAsync resolvedClientAsync = Objects.requireNonNullElseGet(
+					this.openAiClientAsync,
+					() -> OpenAiSetup.setupAsyncClient(
+							resolvedOptions.getBaseUrl(),
+							resolvedOptions.getApiKey(),
+							resolvedOptions.getCredential(),
+							resolvedOptions.getMicrosoftDeploymentName(),
+							resolvedOptions.getMicrosoftFoundryServiceVersion(),
+							resolvedOptions.getOrganizationId(),
+							resolvedOptions.isMicrosoftFoundry(),
+							resolvedOptions.isGitHubModels(),
 							resolvedOptions.getModel(),
 							Objects.requireNonNullElse(resolvedOptions.getTimeout(),
 									AbstractOpenAiOptions.DEFAULT_TIMEOUT),
-							resolvedOptions.getMaxRetries(), resolvedOptions.getProxy(),
-							resolvedOptions.getCustomHeaders(), resolvedObservationRegistry, this.meterRegistry,
+							resolvedOptions.getMaxRetries(),
+							resolvedOptions.getProxy(),
+							resolvedOptions.getCustomHeaders(),
+							resolvedObservationRegistry,
+							this.meterRegistry,
 							this.httpClientCustomizers));
 
-			ToolCallingManager resolvedToolCallingManager = Objects.requireNonNullElse(this.toolCallingManager,
+			ToolCallingManager resolvedToolCallingManager = Objects.requireNonNullElse(
+					this.toolCallingManager,
 					ToolCallingManager.builder().observationRegistry(resolvedObservationRegistry).build());
 
-			return new OpenAiChatModel(resolvedClient, resolvedClientAsync, resolvedOptions,
-					resolvedObservationRegistry, resolvedToolCallingManager);
+			return new OpenAiChatModel(
+					resolvedClient,
+					resolvedClientAsync,
+					resolvedOptions,
+					resolvedObservationRegistry,
+					resolvedToolCallingManager);
 		}
 
 	}

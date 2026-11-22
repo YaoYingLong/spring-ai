@@ -63,6 +63,7 @@ public class Prompt implements ModelRequest<List<Message>> {
 	private final @Nullable ChatOptions chatOptions;
 
 	public Prompt(String contents) {
+		// 默认是将内容封装为UserMessage
 		this(new UserMessage(contents));
 	}
 

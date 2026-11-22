@@ -35,6 +35,8 @@ import org.springframework.util.Assert;
  * @param attributes free-form attributes, copied and unmodifiable
  * @author Christian Tzolov
  * @since 2.1.0
+ *
+ * 模型发出的工具请求，包含调用 ID、工具名和参数等。
  */
 public record ToolCallPart(ToolCall toolCall, @Nullable OpaquePayload payload,
 		Map<String, String> attributes) implements MessagePart {

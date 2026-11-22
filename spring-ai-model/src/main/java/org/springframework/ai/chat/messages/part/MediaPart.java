@@ -43,6 +43,8 @@ import org.springframework.util.MimeType;
  * @param attributes free-form attributes, copied and unmodifiable
  * @author Christian Tzolov
  * @since 2.1.0
+ *
+ * 	一个 Media，比如图片或 PDF。具体能发什么由模型适配器决定。
  */
 public record MediaPart(
 		@JsonSerialize(converter = MediaPart.ToDto.class) @JsonDeserialize(
@@ -81,6 +83,7 @@ public record MediaPart(
 	 */
 	public record MediaDto(@Nullable String id, String mimeType, String name, String data, String dataKind) {
 
+		// 就是dataKind目前支持的几种类型：bytes，string，url
 		static final String BYTES = "bytes";
 
 		static final String STRING = "string";
@@ -90,6 +93,7 @@ public record MediaPart(
 		static MediaDto from(Media media) {
 			Object data = media.getData();
 			String mimeType = media.getMimeType().toString();
+			// 通过类型来判断的
 			if (data instanceof byte[] bytes) {
 				return new MediaDto(media.getId(), mimeType, media.getName(), Base64.getEncoder().encodeToString(bytes),
 						BYTES);

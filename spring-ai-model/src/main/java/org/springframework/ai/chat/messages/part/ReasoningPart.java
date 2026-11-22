@@ -36,6 +36,8 @@ import org.springframework.util.Assert;
  * @param attributes free-form attributes, copied and unmodifiable
  * @author Christian Tzolov
  * @since 2.1.0
+ *
+ * 模型服务返回的推理文本、摘要或推理签名。只有签名时，文本也可以为空。
  */
 public record ReasoningPart(@Nullable String text, @Nullable String summary, @Nullable OpaquePayload payload,
 		Map<String, String> attributes) implements MessagePart {

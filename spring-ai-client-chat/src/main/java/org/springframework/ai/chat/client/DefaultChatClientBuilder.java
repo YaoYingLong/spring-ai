@@ -74,8 +74,8 @@ public class DefaultChatClientBuilder implements Builder {
 
 	@Deprecated(since = "2.0.0", forRemoval = true)
 	public DefaultChatClientBuilder(ChatModel chatModel, ObservationRegistry observationRegistry,
-			@Nullable ChatClientObservationConvention chatClientObservationConvention,
-			@Nullable AdvisorObservationConvention advisorObservationConvention) {
+									@Nullable ChatClientObservationConvention chatClientObservationConvention,
+									@Nullable AdvisorObservationConvention advisorObservationConvention) {
 		this(chatModel, observationRegistry, chatClientObservationConvention, advisorObservationConvention, null);
 	}
 
@@ -91,33 +91,52 @@ public class DefaultChatClientBuilder implements Builder {
 	 * then responsible for configuring the builder's {@link ToolCallingManager},
 	 * including any {@link io.micrometer.observation.ObservationRegistry}, since the
 	 * supplied {@code observationRegistry} will not be automatically applied to it.
-	 * @param chatModel the chat model to use
-	 * @param observationRegistry the observation registry for client-level observations;
-	 * also used to configure the default {@code ToolCallingManager} when
-	 * {@code toolCallingAdvisorBuilder} is {@code null}
+	 *
+	 * @param chatModel                       the chat model to use
+	 * @param observationRegistry             the observation registry for client-level observations;
+	 *                                        also used to configure the default {@code ToolCallingManager} when
+	 *                                        {@code toolCallingAdvisorBuilder} is {@code null}
 	 * @param chatClientObservationConvention optional custom observation convention for
-	 * the chat client
-	 * @param advisorObservationConvention optional custom observation convention for
-	 * advisors
-	 * @param toolCallingAdvisorBuilder optional builder for the
-	 * {@link org.springframework.ai.chat.client.advisor.ToolCallingAdvisor}; when
-	 * {@code null} a default is created
+	 *                                        the chat client
+	 * @param advisorObservationConvention    optional custom observation convention for
+	 *                                        advisors
+	 * @param toolCallingAdvisorBuilder       optional builder for the
+	 *                                        {@link org.springframework.ai.chat.client.advisor.ToolCallingAdvisor}; when
+	 *                                        {@code null} a default is created
 	 */
 	public DefaultChatClientBuilder(ChatModel chatModel, ObservationRegistry observationRegistry,
-			@Nullable ChatClientObservationConvention chatClientObservationConvention,
-			@Nullable AdvisorObservationConvention advisorObservationConvention,
-			ToolCallingAdvisor.@Nullable Builder<?> toolCallingAdvisorBuilder) {
+									@Nullable ChatClientObservationConvention chatClientObservationConvention,
+									@Nullable AdvisorObservationConvention advisorObservationConvention,
+									ToolCallingAdvisor.@Nullable Builder<?> toolCallingAdvisorBuilder) {
 		Assert.notNull(chatModel, "the " + ChatModel.class.getName() + " must be non-null");
 		Assert.notNull(observationRegistry, "the " + ObservationRegistry.class.getName() + " must be non-null");
 
 		// 手工创建客户端也能获得工具执行能力，并让默认工具管理器复用同一个观测注册表。
 		// 显式传入的工具 Advisor Builder 由调用方负责配置，下面不会重写其中的管理器。
-		toolCallingAdvisorBuilder = Objects.requireNonNullElse(toolCallingAdvisorBuilder, ToolCallingAdvisor.builder()
-			.toolCallingManager(ToolCallingManager.builder().observationRegistry(observationRegistry).build()));
+		toolCallingAdvisorBuilder = Objects.requireNonNullElse(
+				toolCallingAdvisorBuilder,
+				ToolCallingAdvisor.builder().toolCallingManager(ToolCallingManager.builder().observationRegistry(observationRegistry).build()));
 
-		this.defaultRequest = new DefaultChatClientRequestSpec(chatModel, null, Map.of(), Map.of(), null, Map.of(),
-				Map.of(), List.of(), List.of(), List.of(), List.of(), null, List.of(), Map.of(), observationRegistry,
-				chatClientObservationConvention, Map.of(), null, advisorObservationConvention,
+		this.defaultRequest = new DefaultChatClientRequestSpec(
+				chatModel,
+				null,
+				Map.of(),
+				Map.of(),
+				null,
+				Map.of(),
+				Map.of(),
+				List.of(),
+				List.of(),
+				List.of(),
+				List.of(),
+				null,
+				List.of(),
+				Map.of(),
+				observationRegistry,
+				chatClientObservationConvention,
+				Map.of(),
+				null,
+				advisorObservationConvention,
 				toolCallingAdvisorBuilder);
 	}
 
@@ -160,8 +179,7 @@ public class DefaultChatClientBuilder implements Builder {
 		Assert.notNull(charset, "charset cannot be null");
 		try {
 			this.defaultRequest.user(text.getContentAsString(charset));
-		}
-		catch (IOException e) {
+		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
 		return this;
@@ -186,8 +204,7 @@ public class DefaultChatClientBuilder implements Builder {
 		Assert.notNull(charset, "charset cannot be null");
 		try {
 			this.defaultRequest.system(text.getContentAsString(charset));
-		}
-		catch (IOException e) {
+		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
 		return this;

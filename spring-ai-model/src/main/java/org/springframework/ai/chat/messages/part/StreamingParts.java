@@ -129,8 +129,7 @@ public final class StreamingParts {
 		attributes.put(PART_INDEX_ATTRIBUTE, Integer.toString(index));
 		if (partial) {
 			attributes.put(PARTIAL_ATTRIBUTE, "true");
-		}
-		else {
+		} else {
 			attributes.remove(PARTIAL_ATTRIBUTE);
 		}
 		return part.withAttributes(attributes);

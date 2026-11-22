@@ -81,9 +81,9 @@ public class ToolCallingAutoConfiguration {
 	 * <p>
 	 * MCP providers are excluded, to avoid initializing them early with #listTools().
 	 * <p>
-	 * 当前装配收集 ToolCallback Bean，以及非 MCP 的 ToolCallbackProvider 提供的回调，
-	 * 放入 StaticToolCallbackResolver。普通 Java 工具方法需要先包装成回调，
-	 * 此方法不会只凭任意业务 Bean 的名称就反射执行它。
+	 * 当前装配收集ToolCallback Bean，以及非MCP的ToolCallbackProvider提供的回调，
+	 * 放入StaticToolCallbackResolver。普通Java工具方法需要先包装成回调，
+	 * 此方法不会只凭任意业务Bean的名称就反射执行它。
 	 */
 	@Bean
 	@ConditionalOnMissingBean
@@ -107,9 +107,9 @@ public class ToolCallingAutoConfiguration {
 
 		// 2. Provider 去重后取回调。MCP Provider 的取值可能触发远程发现，故在此明确排除。
 		totalToolCallbackProviders.stream()
-			.filter(pr -> !isMcpToolCallbackProvider(ResolvableType.forInstance(pr)))
-			.map(pr -> List.of(pr.getToolCallbacks()))
-			.forEach(allFunctionAndToolCallbacks::addAll);
+				.filter(pr -> !isMcpToolCallbackProvider(ResolvableType.forInstance(pr)))
+				.map(pr -> List.of(pr.getToolCallbacks()))
+				.forEach(allFunctionAndToolCallbacks::addAll);
 
 		// 3. 当前默认委托链只有静态解析器，解析目标是工具定义中的名称。
 		var staticToolCallbackResolver = new StaticToolCallbackResolver(allFunctionAndToolCallbacks);
@@ -145,23 +145,26 @@ public class ToolCallingAutoConfiguration {
 		// OAuth2 授权异常保留原异常向外抛出；其余按处理器的异常类型规则和 alwaysThrow 设置处理。
 		// alwaysThrow=false 允许普通工具运行时失败转成结果文本，并非吞掉所有异常。
 		return DefaultToolExecutionExceptionProcessor.builder()
-			.alwaysThrow(properties.isThrowExceptionOnError())
-			.rethrowExceptions(rethrownExceptions)
-			.build();
+				.alwaysThrow(properties.isThrowExceptionOnError())
+				.rethrowExceptions(rethrownExceptions)
+				.build();
 	}
 
 	@Bean
 	@ConditionalOnMissingBean
-	ToolCallingManager toolCallingManager(ToolCallbackResolver toolCallbackResolver,
-			ToolExecutionExceptionProcessor toolExecutionExceptionProcessor, ToolCallingProperties properties,
+	ToolCallingManager toolCallingManager(
+			ToolCallbackResolver toolCallbackResolver,
+			ToolExecutionExceptionProcessor toolExecutionExceptionProcessor,
+			ToolCallingProperties properties,
 			ObjectProvider<ObservationRegistry> observationRegistry,
 			ObjectProvider<ToolCallingObservationConvention> observationConvention) {
+
 		// 1. 组合名称解析、失败处理、观测和解析回退策略；这里创建管理器，不发起模型请求。
 		var builder = ToolCallingManager.builder()
-			.observationRegistry(observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP))
-			.toolCallbackResolver(toolCallbackResolver)
-			.toolExecutionExceptionProcessor(toolExecutionExceptionProcessor)
-			.resolutionFallbackEnabled(properties.getResolution().getFallback().isEnabled());
+				.observationRegistry(observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP))
+				.toolCallbackResolver(toolCallbackResolver)
+				.toolExecutionExceptionProcessor(toolExecutionExceptionProcessor)
+				.resolutionFallbackEnabled(properties.getResolution().getFallback().isEnabled());
 
 		// 2. 把配置值翻译为 Builder 契约：-1 表示显式不限次数，null 则保留 Builder 自己的默认值。
 		// 先设置每工具默认值，再设置指定工具覆盖和排除项，最后设置整轮总次数上限。
@@ -171,8 +174,7 @@ public class ToolCallingAutoConfiguration {
 		if (maxCallsPerToolDefault != null) {
 			if (maxCallsPerToolDefault == UNLIMITED) {
 				builder.unlimitedCallsPerTool();
-			}
-			else {
+			} else {
 				builder.maxCallsPerTool(maxCallsPerToolDefault);
 			}
 		}
@@ -180,8 +182,7 @@ public class ToolCallingAutoConfiguration {
 		limits.getMaxCallsPerTool().forEach((toolName, maxCalls) -> {
 			if (maxCalls == UNLIMITED) {
 				builder.excludeToolFromLimit(toolName);
-			}
-			else {
+			} else {
 				builder.maxCallsPerTool(toolName, maxCalls);
 			}
 		});
@@ -193,8 +194,7 @@ public class ToolCallingAutoConfiguration {
 		if (maxTotalToolCalls != null) {
 			if (maxTotalToolCalls == UNLIMITED) {
 				builder.unlimitedTotalToolCalls();
-			}
-			else {
+			} else {
 				builder.maxTotalToolCalls(maxTotalToolCalls);
 			}
 		}
@@ -225,19 +225,16 @@ public class ToolCallingAutoConfiguration {
 			Class<?> clazz = ClassUtils.forName(className, null);
 			if (RuntimeException.class.isAssignableFrom(clazz)) {
 				return (Class<? extends RuntimeException>) clazz;
-			}
-			else {
+			} else {
 				if (logger.isDebugEnabled()) {
 					logger.debug("Class " + className + " is not a subclass of RuntimeException");
 				}
 			}
-		}
-		catch (ClassNotFoundException e) {
+		} catch (ClassNotFoundException e) {
 			if (logger.isDebugEnabled()) {
 				logger.debug("Cannot load class: " + className);
 			}
-		}
-		catch (Exception e) {
+		} catch (Exception e) {
 			if (logger.isDebugEnabled()) {
 				logger.debug("Error loading class: " + className, e);
 			}

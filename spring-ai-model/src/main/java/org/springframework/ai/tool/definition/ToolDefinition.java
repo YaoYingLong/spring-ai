@@ -21,6 +21,8 @@ package org.springframework.ai.tool.definition;
  *
  * @author Thomas Vitale
  * @since 1.0.0
+ *
+ * 默认实现就是DefaultToolDefinition，其实就是对应的方法的名称、描述和参数信息，提供给模型调用的时候使用
  */
 public interface ToolDefinition {
 

@@ -33,6 +33,7 @@ public interface ToolMetadata {
 	 * Whether the tool result should be returned directly or passed back to the model.
 	 */
 	default boolean returnDirect() {
+		// 如果该方法是本地方法且带有@Tool注解，能找不到不为空就返回true
 		return false;
 	}
 
@@ -48,7 +49,10 @@ public interface ToolMetadata {
 	 */
 	static ToolMetadata from(Method method) {
 		Assert.notNull(method, "method cannot be null");
-		return DefaultToolMetadata.builder().returnDirect(ToolUtils.getToolReturnDirect(method)).build();
+		return DefaultToolMetadata
+				.builder()
+				.returnDirect(ToolUtils.getToolReturnDirect(method))
+				.build();
 	}
 
 }

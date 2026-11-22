@@ -17,36 +17,32 @@
 package org.springframework.ai.chat.messages;
 
 /**
- * Enumeration representing types of {@link Message Messages} in a chat application. It
- * can be one of the following: USER, ASSISTANT, SYSTEM, FUNCTION.
+ * 对话中一条 {@link Message} 的角色，用来区分应用给模型的指令、用户输入、助手输出和工具结果。
  */
 public enum MessageType {
 
 	/**
-	 * A {@link Message} of type {@literal user}, having the user role and originating
-	 * from an end-user or developer.
+	 * 用户输入，例如问题、任务要求或要模型处理的资料。应用也可以代用户构造这类消息。
 	 * @see UserMessage
 	 */
 	USER("user"),
 
 	/**
-	 * A {@link Message} of type {@literal assistant} passed in subsequent input
-	 * {@link Message Messages} as the {@link Message} generated in response to the user.
+	 * 助手输出，可以是给用户的回答，也可以携带模型发出的 {@link AssistantMessage.ToolCall 工具调用请求}。
+	 * 多轮对话中，之前的助手输出可以作为历史消息再次传给模型。
 	 * @see AssistantMessage
 	 */
 	ASSISTANT("assistant"),
 
 	/**
-	 * A {@link Message} of type {@literal system} passed as input {@link Message
-	 * Messages} containing high-level instructions for the conversation, such as behave
-	 * like a certain character or provide answers in a specific format.
+	 * 应用提供给模型的对话指令，例如设定助手身份、回答风格或输出格式。
 	 * @see SystemMessage
 	 */
 	SYSTEM("system"),
 
 	/**
-	 * A {@link Message} of type {@literal function} passed as input {@link Message
-	 * Messages} with function content in a chat application.
+	 * 应用执行模型请求的工具后生成的结果消息，例如查到的物流状态。
+	 * 结果通过调用 ID 对应原请求，可以送回模型，供模型生成回答。
 	 * @see ToolResponseMessage
 	 */
 	TOOL("tool");
@@ -57,6 +53,10 @@ public enum MessageType {
 		this.value = value;
 	}
 
+	/**
+	 * 返回小写的角色名称，可用于构造模型请求中的角色字段。
+	 * @return 消息角色的字符串值，例如 {@code tool}
+	 */
 	public String getValue() {
 		return this.value;
 	}

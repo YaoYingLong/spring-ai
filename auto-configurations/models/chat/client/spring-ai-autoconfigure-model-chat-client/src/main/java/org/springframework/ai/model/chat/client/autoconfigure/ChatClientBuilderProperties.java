@@ -74,6 +74,9 @@ public class ChatClientBuilderProperties {
 		 * Controls which advisors are inside the recursive tool-call loop: only advisors
 		 * with a higher order value (i.e. downstream in the request direction)
 		 * participate in each tool-call iteration.
+		 *
+		 * 默认值是Ordered.HIGHEST_PRECEDENCE + 300即Integer.MIN_VALUE + 300
+		 * order数值较小的Advisor先处理请求、最后处理响应；
 		 */
 		private int advisorOrder = ToolCallingAdvisor.DEFAULT_ORDER;
 

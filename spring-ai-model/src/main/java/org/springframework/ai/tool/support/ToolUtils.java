@@ -84,6 +84,7 @@ public final class ToolUtils {
 
 	public static boolean getToolReturnDirect(Method method) {
 		Assert.notNull(method, "method cannot be null");
+		// 找到该方法且带有@Tool注解
 		var tool = AnnotatedElementUtils.findMergedAnnotation(method, Tool.class);
 		return tool != null && tool.returnDirect();
 	}

@@ -74,6 +74,7 @@ public abstract class AbstractMessage implements Message {
 	 * @param metadata the metadata
 	 */
 	protected AbstractMessage(MessageType messageType, @Nullable String textContent, Map<String, Object> metadata) {
+		// legacyParts其实就是将单个string类型的消息转换成List<TextPart>
 		this(messageType, legacyParts(textContent), metadata);
 	}
 
@@ -91,20 +92,28 @@ public abstract class AbstractMessage implements Message {
 		Assert.notNull(metadata, "Metadata must not be null");
 		this.parts = List.copyOf(parts);
 		if (messageType == MessageType.SYSTEM || messageType == MessageType.USER) {
+			// 如果消息的类型是SYSTEM或USER，那读对应的输入内容就不能是空的
 			Assert.notEmpty(this.parts, "Content must not be null for SYSTEM or USER messages");
 		}
 		this.messageType = messageType;
+		// 将TextPart类型的数据都join到一起成为一个字符串
 		this.textContent = joinText(this.parts);
 		this.metadata = new HashMap<>(metadata);
+		// 在metadata元数据中添加具体的messageType
 		this.metadata.put(MESSAGE_TYPE, messageType);
 	}
 
+	// 其实就是将单个string类型的消息转换成List<TextPart>
 	protected static List<MessagePart> legacyParts(@Nullable String textContent) {
 		return (textContent != null) ? List.of(TextPart.of(textContent)) : List.of();
 	}
 
+	// 过滤&返回具体类型的MessagePart的Stream<MessagePart>
 	protected <P extends MessagePart> Stream<P> select(Class<P> type) {
-		return getParts().stream().filter(type::isInstance).map(type::cast);
+		return getParts()
+				.stream()
+				.filter(type::isInstance)
+				.map(type::cast);
 	}
 
 	/**

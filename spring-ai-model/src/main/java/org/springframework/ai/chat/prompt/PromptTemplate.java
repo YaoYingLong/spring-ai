@@ -50,6 +50,8 @@ import org.springframework.util.StreamUtils;
  * <p>
  * ChatClient 的 system/user 参数也会经此路径渲染。模板变量用于构造消息正文，
  * 与 ChatOptions 中控制模型生成的 temperature 等参数，以及 Advisor context 均是不同层次。
+ *
+ * 其实PromptTemplate应该叫做UserPromptTemplate更合适，与之对应的是SystemPromptTemplate
  */
 public class PromptTemplate implements PromptTemplateActions, PromptTemplateMessageActions {
 
@@ -121,8 +123,7 @@ public class PromptTemplate implements PromptTemplateActions, PromptTemplateMess
 		for (Entry<String, Object> entry : this.variables.entrySet()) {
 			if (entry.getValue() instanceof Resource resource) {
 				processedVariables.put(entry.getKey(), renderResource(resource));
-			}
-			else {
+			} else {
 				processedVariables.put(entry.getKey(), entry.getValue());
 			}
 		}

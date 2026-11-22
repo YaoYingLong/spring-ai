@@ -62,7 +62,7 @@ import java.util.List;
  * @author Sebastien Deleuze
  */
 @AutoConfiguration
-@EnableConfigurationProperties({ OpenAiCommonProperties.class, OpenAiChatProperties.class })
+@EnableConfigurationProperties({OpenAiCommonProperties.class, OpenAiChatProperties.class})
 @ConditionalOnProperty(name = SpringAIModelProperties.CHAT_MODEL, havingValue = SpringAIModels.OPENAI,
 		matchIfMissing = true)
 public class OpenAiChatAutoConfiguration {
@@ -84,31 +84,32 @@ public class OpenAiChatAutoConfiguration {
 		// 例如 apiKey 为 null 才回退，显式空字符串保留无认证语义；布尔标志和重试值有各自合并规则。
 		var resolvedProperties = OpenAiAutoConfigurationUtil.resolveCommonProperties(commonProperties, chatProperties);
 
-		// 连接池指标与模型 Observation 分别装配；没有 MeterRegistry 时仍可创建模型。
+		// 连接池指标与模型Observation分别装配；没有MeterRegistry时仍可创建模型。
 		MeterRegistry meterRegistryToUse = resolvedProperties.isConnectionPoolMetricsEnabled()
 				? meterRegistry.getIfAvailable() : null;
 
-		// 保留 Spring 的排序顺序；OpenAiSetup 在设置 HTTP 默认项之后依次执行这些定制器。
+		// 保留Spring的排序顺序；OpenAiSetup在设置HTTP默认项之后依次执行这些定制器。
 		List<OpenAiHttpClientBuilderCustomizer> customizers = httpClientBuilderCustomizers.orderedStream().toList();
 
-		// 2. 同步与异步客户端分别创建并由模型长期复用；这些私有工厂方法本身不注册额外 Bean。
+		// 2. 同步与异步客户端分别创建并由模型长期复用；这些私有工厂方法本身不注册额外Bean。其实就是创建创建OpenAIClientImpl
 		OpenAIClient openAIClient = this.openAiClient(resolvedProperties, observationRegistry, meterRegistryToUse,
 				customizers);
 
+		// 创建返回OpenAIClientAsyncImpl
 		OpenAIClientAsync openAIClientAsync = this.openAiClientAsync(resolvedProperties, observationRegistry,
 				meterRegistryToUse, customizers);
 
-		// 3. 默认生成参数来自 chatProperties.toOptions，连接参数已交给上面的 SDK 客户端。
-		// ToolCallingManager 在模型内只解析工具定义；真正的工具执行循环由 ChatClient 的 Advisor 负责。
-		// 观测注册表没有唯一候选时使用 NOOP，保持不依赖可观测设施的基本调用能力。
+		// 3. 默认生成参数来自chatProperties.toOptions，连接参数已交给上面的SDK客户端。
+		// ToolCallingManager在模型内只解析工具定义；真正的工具执行循环由ChatClient的Advisor负责。
+		// 观测注册表没有唯一候选时使用NOOP，保持不依赖可观测设施的基本调用能力。
 		var chatModel = OpenAiChatModel.builder()
-			.openAiClient(openAIClient)
-			.openAiClientAsync(openAIClientAsync)
-			.options(chatProperties.toOptions())
-			.toolCallingManager(toolCallingManager)
-			.observationRegistry(observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP))
-			.meterRegistry(meterRegistryToUse)
-			.build();
+				.openAiClient(openAIClient)
+				.openAiClientAsync(openAIClientAsync)
+				.options(chatProperties.toOptions())
+				.toolCallingManager(toolCallingManager)
+				.observationRegistry(observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP))
+				.meterRegistry(meterRegistryToUse)
+				.build();
 
 		// 有可注入的自定义 Convention 时覆盖模型默认观测命名/标签约定。
 		observationConvention.ifAvailable(chatModel::setObservationConvention);
@@ -116,31 +117,52 @@ public class OpenAiChatAutoConfiguration {
 		return chatModel;
 	}
 
-	private OpenAIClient openAiClient(ResolvedConnectionProperties commonProperties,
-			ObjectProvider<ObservationRegistry> observationRegistry, @Nullable MeterRegistry meterRegistry,
+	private OpenAIClient openAiClient(
+			ResolvedConnectionProperties commonProperties,
+			ObjectProvider<ObservationRegistry> observationRegistry,
+			@Nullable MeterRegistry meterRegistry,
 			List<OpenAiHttpClientBuilderCustomizer> httpClientCustomizers) {
 
-		// 重试次数在 SDK 客户端构建阶段配置，模型的一次 call 不再额外包一层 Spring 重试循环。
-		return OpenAiSetup.setupSyncClient(commonProperties.getBaseUrl(), commonProperties.getApiKey(),
-				commonProperties.getCredential(), commonProperties.getMicrosoftDeploymentName(),
-				commonProperties.getMicrosoftFoundryServiceVersion(), commonProperties.getOrganizationId(),
-				commonProperties.isMicrosoftFoundry(), commonProperties.isGitHubModels(), commonProperties.getModel(),
-				commonProperties.getTimeout(), commonProperties.getMaxRetries(), commonProperties.getProxy(),
-				commonProperties.getCustomHeaders(), observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP),
-				meterRegistry, httpClientCustomizers);
+		// 重试次数在SDK客户端构建阶段配置，模型的一次call不再额外包一层Spring重试循环。创建OpenAIClientImpl
+		return OpenAiSetup.setupSyncClient(commonProperties.getBaseUrl(),
+				commonProperties.getApiKey(),
+				commonProperties.getCredential(),
+				commonProperties.getMicrosoftDeploymentName(),
+				commonProperties.getMicrosoftFoundryServiceVersion(),
+				commonProperties.getOrganizationId(),
+				commonProperties.isMicrosoftFoundry(),
+				commonProperties.isGitHubModels(),
+				commonProperties.getModel(),
+				commonProperties.getTimeout(),
+				commonProperties.getMaxRetries(),
+				commonProperties.getProxy(),
+				commonProperties.getCustomHeaders(),
+				observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP),
+				meterRegistry,
+				httpClientCustomizers);
 	}
 
-	private OpenAIClientAsync openAiClientAsync(ResolvedConnectionProperties commonProperties,
-			ObjectProvider<ObservationRegistry> observationRegistry, @Nullable MeterRegistry meterRegistry,
+	private OpenAIClientAsync openAiClientAsync(
+			ResolvedConnectionProperties commonProperties,
+			ObjectProvider<ObservationRegistry> observationRegistry,
+			@Nullable MeterRegistry meterRegistry,
 			List<OpenAiHttpClientBuilderCustomizer> httpClientCustomizers) {
 
 		// 流式接口由该异步客户端提供回调；每次订阅只关闭自己的流响应，不在此按请求创建客户端。
-		return OpenAiSetup.setupAsyncClient(commonProperties.getBaseUrl(), commonProperties.getApiKey(),
-				commonProperties.getCredential(), commonProperties.getMicrosoftDeploymentName(),
-				commonProperties.getMicrosoftFoundryServiceVersion(), commonProperties.getOrganizationId(),
-				commonProperties.isMicrosoftFoundry(), commonProperties.isGitHubModels(), commonProperties.getModel(),
-				commonProperties.getTimeout(), commonProperties.getMaxRetries(), commonProperties.getProxy(),
-				commonProperties.getCustomHeaders(), observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP),
+		return OpenAiSetup.setupAsyncClient(commonProperties.getBaseUrl(),
+				commonProperties.getApiKey(),
+				commonProperties.getCredential(),
+				commonProperties.getMicrosoftDeploymentName(),
+				commonProperties.getMicrosoftFoundryServiceVersion(),
+				commonProperties.getOrganizationId(),
+				commonProperties.isMicrosoftFoundry(),
+				commonProperties.isGitHubModels(),
+				commonProperties.getModel(),
+				commonProperties.getTimeout(),
+				commonProperties.getMaxRetries(),
+				commonProperties.getProxy(),
+				commonProperties.getCustomHeaders(),
+				observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP),
 				meterRegistry, httpClientCustomizers);
 	}
 

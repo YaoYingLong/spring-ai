@@ -35,6 +35,8 @@ import org.springframework.util.Assert;
  * @param data the payload, always a string
  * @author Christian Tzolov
  * @since 2.1.0
+ *
+ * provider表示具体的模型供应商或提供商
  */
 public record OpaquePayload(String provider, String kind, String data) {
 

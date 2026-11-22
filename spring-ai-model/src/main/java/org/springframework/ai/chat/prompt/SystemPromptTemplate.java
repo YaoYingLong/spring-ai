@@ -24,6 +24,7 @@ import org.springframework.ai.template.TemplateRenderer;
 import org.springframework.core.io.Resource;
 import org.springframework.util.Assert;
 
+// SystemPromptTemplate是继承自PromptTemplate
 public class SystemPromptTemplate extends PromptTemplate {
 
 	public SystemPromptTemplate(String template) {

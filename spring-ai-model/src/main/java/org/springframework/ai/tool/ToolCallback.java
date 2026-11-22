@@ -28,14 +28,14 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
  * Represents a tool whose execution can be triggered by an AI model.
  *
  * <p>
- * 中文导读：模型侧只看到 ToolDefinition 中的名称、用途和输入 JSON Schema；
- * 模型返回工具名称与参数后，ToolCallingManager 才在应用进程中找到对应回调并调用它。
- * 同一接口可包装 Java 方法、函数或远端 MCP 工具，业务执行入口统一为 call。
+ * 中文导读：模型侧只看到ToolDefinition中的名称、用途和输入JSON Schema；
+ * 模型返回工具名称与参数后，ToolCallingManager才在应用进程中找到对应回调并调用它。
+ * 同一接口可包装Java方法、函数或远端MCP工具，业务执行入口统一为call。
  *
  * <p>
- * call 是同步的字符串输入、字符串输出契约；它本身不创建线程，也没有流式结果、超时或取消参数。
- * 调度由上层负责，例如 ToolCallingAdvisor 的流式路径会把阻塞工具执行放到 boundedElastic。
- * ToolContext 是应用额外提供的运行上下文，与模型生成的 toolInput 分开传递。
+ * call是同步的字符串输入、字符串输出契约；它本身不创建线程，也没有流式结果、超时或取消参数。
+ * 调度由上层负责，例如ToolCallingAdvisor的流式路径会把阻塞工具执行放到boundedElastic。
+ * ToolContext是应用额外提供的运行上下文，与模型生成的toolInput分开传递。
  *
  * @author Thomas Vitale
  * @since 1.0.0
@@ -47,14 +47,14 @@ public interface ToolCallback {
 	/**
 	 * Definition used by the AI model to determine when and how to call the tool.
 	 * <p>
-	 * 定义用于描述工具能力；读取定义不会执行工具，Schema 本身也不等于运行时参数校验器。
+	 * 定义用于描述工具能力；读取定义不会执行工具，Schema本身也不等于运行时参数校验器。
 	 */
 	ToolDefinition getToolDefinition();
 
 	/**
 	 * Metadata providing additional information on how to handle the tool.
 	 * <p>
-	 * 例如 returnDirect 告诉工具循环是否直接返回结果，这属于应用编排策略，不是模型输入参数。
+	 * 例如returnDirect告诉工具循环是否直接返回结果，这属于应用编排策略，不是模型输入参数。
 	 */
 	default ToolMetadata getToolMetadata() {
 		return ToolMetadata.builder().build();
@@ -70,8 +70,8 @@ public interface ToolCallback {
 	 * Execute tool with the given input and context, and return the result to send back
 	 * to the AI model.
 	 * <p>
-	 * 默认实现仅转调单参数 call；需要身份、租户或其他应用上下文的实现必须覆盖此重载。
-	 * 上层提供了 context 并不代表任意 ToolCallback 都会使用它。
+	 * 默认实现仅转调单参数call；需要身份、租户或其他应用上下文的实现必须覆盖此重载。
+	 * 上层提供了context并不代表任意ToolCallback都会使用它。
 	 */
 	default String call(String toolInput, @Nullable ToolContext toolContext) {
 		if (toolContext != null && !toolContext.getContext().isEmpty()) {

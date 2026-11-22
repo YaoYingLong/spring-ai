@@ -43,12 +43,14 @@ public interface ChatModel extends Model<Prompt, ChatResponse>, StreamingChatMod
 
 	default @Nullable String call(String message) {
 		Prompt prompt = new Prompt(new UserMessage(message));
+		// 还是调用具体的实现类的call方法
 		Generation generation = call(prompt).getResult();
 		return (generation != null) ? generation.getOutput().getText() : "";
 	}
 
 	default @Nullable String call(Message... messages) {
 		Prompt prompt = new Prompt(Arrays.asList(messages));
+		// 还是调用具体的实现类的call方法
 		Generation generation = call(prompt).getResult();
 		return (generation != null) ? generation.getOutput().getText() : "";
 	}

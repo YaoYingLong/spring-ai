@@ -43,6 +43,8 @@ import org.springframework.util.StringUtils;
  * {@link AbstractMessage} so that it is shared with {@link AssistantMessage}.
  * {@link #getMedia()} is a view over that list, selecting the {@link MediaPart}s in part
  * order.
+ *
+ * 需要注意一个点UserMessage相比于SystemMessage多实现了MediaContent，从而定义了List<Media> media
  */
 public class UserMessage extends AbstractMessage implements MediaContent {
 
@@ -63,6 +65,7 @@ public class UserMessage extends AbstractMessage implements MediaContent {
 	}
 
 	private UserMessage(@Nullable String textContent, Collection<Media> media, Map<String, Object> metadata) {
+		// legacyParts的作用是将textContent和media列表合并成一个List<MessagePart>
 		this(legacyParts(textContent, media), metadata);
 	}
 
@@ -74,7 +77,9 @@ public class UserMessage extends AbstractMessage implements MediaContent {
 	 * @since 2.1.0
 	 */
 	protected UserMessage(List<MessagePart> parts, Map<String, Object> metadata) {
+		// 调用父类AbstractMessage的构造方法拷贝了一遍parts
 		super(MessageType.USER, List.copyOf(parts), metadata);
+		// 过滤出MediaPart
 		this.media = getParts().stream()
 			.filter(MediaPart.class::isInstance)
 			.map(MediaPart.class::cast)

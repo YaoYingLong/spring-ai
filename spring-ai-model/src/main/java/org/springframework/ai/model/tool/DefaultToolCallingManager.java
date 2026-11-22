@@ -523,10 +523,21 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 		}
 
 		public DefaultToolCallingManager build() {
-			ToolCallLimits toolCallLimits = new ToolCallLimits(this.defaultMaxCallsPerTool, this.maxCallsPerTool,
-					this.toolsExcludedFromLimit, this.maxTotalToolCalls, this.onLimitExceeded);
-			return new DefaultToolCallingManager(this.observationRegistry, this.toolCallbackResolver,
-					this.toolExecutionExceptionProcessor, toolCallLimits, this.resolutionFallbackEnabled);
+			ToolCallLimits toolCallLimits = new ToolCallLimits(
+					// 默认值40
+					this.defaultMaxCallsPerTool,
+					this.maxCallsPerTool,
+					this.toolsExcludedFromLimit,
+					// 默认值150
+					this.maxTotalToolCalls,
+					// 默认值ToolCallLimitBehavior.THROW
+					this.onLimitExceeded);
+			return new DefaultToolCallingManager(
+					this.observationRegistry,
+					this.toolCallbackResolver,
+					this.toolExecutionExceptionProcessor,
+					toolCallLimits,
+					this.resolutionFallbackEnabled);
 		}
 
 	}

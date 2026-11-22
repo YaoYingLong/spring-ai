@@ -1073,11 +1073,12 @@ public class DefaultChatClient implements ChatClient {
 			Assert.notNull(toolObjects, "toolObjects cannot be null");
 			Assert.noNullElements(toolObjects, "toolObjects cannot contain null elements");
 
-			// 统一工具注册入口：已有回调直接保存，Provider 延迟展开，普通对象转为 @Tool 方法回调。
+			// 统一工具注册入口：已有回调直接保存，Provider延迟展开，普通对象转为@Tool方法回调。
 			// 注册仅提供模型可选择的工具定义与本地执行入口，这里还没有执行用户的方法。
 			List<Object> pojos = new ArrayList<>();
 			for (Object toolObject : toolObjects) {
 				if (toolObject instanceof ToolCallback toolCallback) {
+					// 如果toolObject已经是ToolCallback了直接添加到toolCallbacks
 					this.toolCallbacks.add(toolCallback);
 				}
 				else if (toolObject instanceof ToolCallbackProvider toolCallbackProvider) {

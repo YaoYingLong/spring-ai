@@ -30,6 +30,8 @@ import org.springframework.util.Assert;
  * @param attributes free-form attributes, copied and unmodifiable
  * @author Christian Tzolov
  * @since 2.1.0
+ *
+ * 	一段文本，比如用户问题或模型回答的一部分。
  */
 public record TextPart(String text, @Nullable OpaquePayload payload,
 		Map<String, String> attributes) implements MessagePart {
