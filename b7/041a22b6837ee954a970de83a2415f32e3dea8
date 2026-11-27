@@ -1,0 +1,105 @@
+auto-configurations/models/tool/spring-ai-autoconfigure-model-tool/src/main/java/org/springframework/ai/model/tool/autoconfigure/ToolCallingAutoConfiguration.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 162-163
+spring-ai-client-chat/src/main/java/org/springframework/ai/chat/client/advisor/UsageAccumulator.java
+  s_cf032bf4204baf::t_25faec4d1f398d 84,167
+docs/zh-cn/01-quickstart.md
+  s_c60a62c0384964::t_741ebf5e515cc9 219-226
+  s_c60a62c0384964::t_af8f8df0b4a246 1-113,116-157,159-162,167-214,216,218,227-233
+spring-ai-vector-store/src/main/java/org/springframework/ai/vectorstore/package-info.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 47-49
+spring-ai-vector-store/src/main/java/org/springframework/ai/vectorstore/filter/FilterExpressionTextParser.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 131,152
+spring-ai-vector-store/src/main/java/org/springframework/ai/vectorstore/SimpleVectorStore.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 170
+spring-ai-client-chat/src/main/java/org/springframework/ai/chat/client/advisor/ToolCallingAdvisor.java
+  s_cf032bf4204baf::t_25faec4d1f398d 94,103,160,249-250,295,342
+  s_cf032bf4204baf::t_456016e5446c54 150
+mcp/common/src/main/java/org/springframework/ai/mcp/package-info.java
+  s_cf032bf4204baf::t_53d044aea1ad82 34
+  s_cf032bf4204baf::t_ab4918dcd8ed38 33
+spring-ai-client-chat/src/main/java/org/springframework/ai/chat/client/DefaultChatClientUtils.java
+  s_cf032bf4204baf::t_138949daf94158 111-112,120,144
+spring-ai-client-chat/src/main/java/org/springframework/ai/chat/client/DefaultChatClientBuilder.java
+  s_cf032bf4204baf::t_138949daf94158 114-115
+spring-ai-model/src/main/java/org/springframework/ai/model/tool/DefaultToolCallingManager.java
+  s_cf032bf4204baf::t_456016e5446c54 214
+  s_cf032bf4204baf::t_25faec4d1f398d 402
+models/spring-ai-openai/src/main/java/org/springframework/ai/openai/package-info.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 17,19
+  s_cf032bf4204baf::t_53d044aea1ad82 18
+spring-ai-model/src/main/java/org/springframework/ai/model/package-info.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 25-27
+docs/zh-cn/README.md
+  s_c60a62c0384964::t_ead8e7c7a376fb 1-40
+spring-ai-rag/src/main/java/org/springframework/ai/rag/package-info.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 23-25
+spring-ai-client-chat/src/main/java/org/springframework/ai/chat/client/advisor/DefaultAroundAdvisorChain.java
+  s_cf032bf4204baf::t_138949daf94158 107,120,131,186-187
+docs/zh-cn/03-memory-tools-mcp.md
+  s_c60a62c0384964::t_741ebf5e515cc9 22,28,34,58,60,75,81,85,91,95,126
+  s_c60a62c0384964::t_2210c99e568b9c 1-21,23-27,29-33,35-57,59,69-74,76-79,82-84,86-90,92-94,96-99,101-124,127-128
+  s_c60a62c0384964::t_3dd857bdc2ba98 61-68,80,125
+docs/zh-cn/02-chat-runtime.md
+  s_c60a62c0384964::t_3dd857bdc2ba98 60-66,81
+  s_c60a62c0384964::t_a9277b7b463fd8 1-10,12-15,17-22,24-34,36-41,43-56,58,67-71,73-75,77-80,82,84-89,91-92
+  s_c60a62c0384964::t_741ebf5e515cc9 11,16,23,35,42,57,59,72,76,83,90
+spring-ai-model/src/main/java/org/springframework/ai/chat/memory/MessageWindowChatMemory.java
+  s_cf032bf4204baf::t_25faec4d1f398d 55
+auto-configurations/models/chat/client/spring-ai-autoconfigure-model-chat-client/src/main/java/org/springframework/ai/model/chat/client/autoconfigure/ChatClientAutoConfiguration.java
+  s_cf032bf4204baf::t_53d044aea1ad82 136,139,141,143
+  s_cf032bf4204baf::t_25faec4d1f398d 97-98,108-113,118,134,146
+spring-ai-rag/src/main/java/org/springframework/ai/rag/retrieval/join/ConcatenationDocumentJoiner.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 54-55
+spring-ai-client-chat/src/main/java/org/springframework/ai/chat/client/advisor/package-info.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 19-21
+spring-ai-model/src/main/java/org/springframework/ai/model/tool/ToolCallLimits.java
+  s_cf032bf4204baf::t_25faec4d1f398d 82,115
+models/spring-ai-openai/src/main/java/org/springframework/ai/openai/OpenAiChatModel.java
+  s_cf032bf4204baf::t_25faec4d1f398d 965-966,1089-1090
+  s_cf032bf4204baf::t_53d044aea1ad82 1269
+mcp/common/src/main/java/org/springframework/ai/mcp/SyncMcpToolCallbackProvider.java
+  s_cf032bf4204baf::t_53d044aea1ad82 40
+  s_cf032bf4204baf::t_ab4918dcd8ed38 39,41,133,149
+spring-ai-client-chat/src/main/java/org/springframework/ai/chat/client/DefaultChatClient.java
+  s_cf032bf4204baf::t_138949daf94158 1032,1131-1132,1244,1246-1250,1262,1294,1301,1309-1310,1314,1321
+  s_cf032bf4204baf::t_456016e5446c54 1293
+mcp/common/src/main/java/org/springframework/ai/mcp/AsyncMcpToolCallbackProvider.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 129,186
+  s_cf032bf4204baf::t_53d044aea1ad82 130
+docs/zh-cn/05-modules-and-observability.md
+  s_c60a62c0384964::t_741ebf5e515cc9 24-27,34-38,46,58,60,87-90
+  s_c60a62c0384964::t_23151e3785564e 1-23,28-33,39-45,47-57,61-74,76-86,91-103
+  s_c60a62c0384964::t_3dd857bdc2ba98 59,75
+spring-ai-model/src/main/java/org/springframework/ai/tool/method/MethodToolCallbackProvider.java
+  s_cf032bf4204baf::t_25faec4d1f398d 87,95
+spring-ai-commons/src/main/java/org/springframework/ai/document/package-info.java
+  s_cf032bf4204baf::t_ab4918dcd8ed38 17-20
+docs/zh-cn/04-rag.md
+  s_c60a62c0384964::t_3dd857bdc2ba98 64-65,78-91
+  s_c60a62c0384964::t_502649e90d919d 1-3,6-25,27-49,51-55,57-63,67-77,92-94,96-102,104-127,129-132,134-135
+  s_c60a62c0384964::t_741ebf5e515cc9 4-5,26,50,56,66,95,103,128,133
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.2",
+  "base_commit_sha": "b7041a22b6837ee954a970de83a2415f32e3dea8",
+  "prompts": {},
+  "sessions": {
+    "s_c60a62c0384964": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20d9f-b45d-7fb3-ae12-4963b9a52371",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "yaoyinglong <906271196@qq.com>"
+    },
+    "s_cf032bf4204baf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20dad-fe7d-7891-9bb4-5ec800756f0a",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "yaoyinglong <906271196@qq.com>"
+    }
+  }
+}
