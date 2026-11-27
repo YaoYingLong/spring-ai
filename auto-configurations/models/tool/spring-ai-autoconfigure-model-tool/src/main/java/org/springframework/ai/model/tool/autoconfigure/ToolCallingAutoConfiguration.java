@@ -130,7 +130,7 @@ public class ToolCallingAutoConfiguration {
 	@Bean
 	@ConditionalOnMissingBean
 	ToolExecutionExceptionProcessor toolExecutionExceptionProcessor(ToolCallingProperties properties) {
-		// 异常策略由管理器执行工具时使用，和远程模型 SDK 的 HTTP 重试/异常处理是两条链路。
+		// 异常策略由管理器执行工具时使用，和远程模型SDK的HTTP重试/异常处理是两条链路。
 		ArrayList<Class<? extends RuntimeException>> rethrownExceptions = new ArrayList<>();
 
 		// ClientAuthorizationException is used by Spring Security in oauth2 flows,
@@ -159,14 +159,15 @@ public class ToolCallingAutoConfiguration {
 			ObjectProvider<ObservationRegistry> observationRegistry,
 			ObjectProvider<ToolCallingObservationConvention> observationConvention) {
 
-		// 1. 组合名称解析、失败处理、观测和解析回退策略；这里创建管理器，不发起模型请求。
+		// 容器中的管理器可供ChatClient的工具Advisor和OpenAiChatModel共用。
+		// Advisor调用它执行工具，模型适配器用它提取随请求发送的工具定义。
 		var builder = ToolCallingManager.builder()
 				.observationRegistry(observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP))
 				.toolCallbackResolver(toolCallbackResolver)
 				.toolExecutionExceptionProcessor(toolExecutionExceptionProcessor)
 				.resolutionFallbackEnabled(properties.getResolution().getFallback().isEnabled());
 
-		// 2. 把配置值翻译为 Builder 契约：-1 表示显式不限次数，null 则保留 Builder 自己的默认值。
+		// 2. 把配置值翻译为Builder契约：-1表示显式不限次数，null则保留Builder自己的默认值。
 		// 先设置每工具默认值，再设置指定工具覆盖和排除项，最后设置整轮总次数上限。
 		ToolCallingProperties.Limits limits = properties.getLimits();
 

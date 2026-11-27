@@ -20,6 +20,9 @@
  * <p>
  * It's inspired by the Modular RAG Architecture and provides the necessary building
  * blocks to define and execute RAG flows.
+ * <p>
+ * spring-ai-rag通过RetrievalAugmentationAdvisor组合查询改写、检索、文档合并与上下文增强。
+ * 增强后的用户消息继续进入ChatClient的下游链，检索到的文档可随响应元数据返回。
  *
  * @see <a href="http://export.arxiv.org/abs/2407.21059">arXiv:2407.21059</a>
  * @see <a href="https://export.arxiv.org/abs/2312.10997">arXiv:2312.10997</a>

@@ -79,6 +79,7 @@ final class ToolCallLimits {
 	 * calls from earlier turns.
 	 */
 	static Map<String, Integer> countPriorToolCalls(List<Message> instructions) {
+		// 按历史中的ToolResponse条目计数。同一条ToolResponseMessage可以包含多个工具结果。
 		Map<String, Integer> counts = new HashMap<>();
 		for (Message message : currentTurnMessages(instructions)) {
 			if (message instanceof ToolResponseMessage toolResponseMessage) {
@@ -111,6 +112,7 @@ final class ToolCallLimits {
 	 * call is within all configured limits.
 	 */
 	@Nullable Breach check(String toolName, int toolCallCount, int totalToolCallCount) {
+		// 单工具上限优先检查。豁免列表只跳过这一项，调用仍计入整轮总数。
 		if (!this.toolsExcludedFromLimit.contains(toolName)) {
 			int maxCallsForTool = this.maxCallsPerTool.getOrDefault(toolName, this.defaultMaxCallsPerTool);
 			if (maxCallsForTool != NO_LIMIT && toolCallCount > maxCallsForTool) {

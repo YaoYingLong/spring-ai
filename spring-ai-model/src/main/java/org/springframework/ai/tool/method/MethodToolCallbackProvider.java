@@ -84,6 +84,7 @@ public final class MethodToolCallbackProvider implements ToolCallbackProvider {
 
 	@Override
 	public ToolCallback[] getToolCallbacks() {
+		// 对AOP代理用目标类查找@Tool方法，并将原传入对象交给回调作为调用目标。
 		var toolCallbacks = this.toolObjects.stream()
 			.map(toolObject -> Stream
 				.of(ReflectionUtils.getDeclaredMethods(
@@ -91,6 +92,7 @@ public final class MethodToolCallbackProvider implements ToolCallbackProvider {
 				.filter(this::isToolAnnotatedMethod)
 				.filter(toolMethod -> !isFunctionalType(toolMethod))
 				.filter(ReflectionUtils.USER_DECLARED_METHODS::matches)
+				// 工具定义向模型描述入参，ToolMetadata则供应用执行工具时读取。
 				.map(toolMethod -> MethodToolCallback.builder()
 					.toolDefinition(ToolDefinitions.from(toolMethod))
 					.toolMetadata(ToolMetadata.from(toolMethod))

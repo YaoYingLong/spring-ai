@@ -52,7 +52,7 @@ import org.springframework.util.Assert;
  */
 public final class MessageWindowChatMemory implements ChatMemory {
 
-	// 只是截断每一个conversationId中对应的List<Message>的数量
+	// 窗口按每个conversationId的Message数量触发裁剪，系统消息仍可使结果超过该值。
 	private static final int DEFAULT_MAX_MESSAGES = 20;
 
 	private final ChatMemoryRepository chatMemoryRepository;

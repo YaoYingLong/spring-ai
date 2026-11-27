@@ -128,7 +128,7 @@ public class FilterExpressionTextParser {
 
 		Assert.hasText(textFilterExpression, "Expression should not be empty!");
 
-		// Prefix the expression with the compulsory WHERE keyword.
+		// SearchRequest允许传入如type == 'manual'的条件，补上语法入口要求的WHERE后再解析。
 		if (!textFilterExpression.toUpperCase(Locale.ROOT).startsWith(WHERE_PREFIX)) {
 			textFilterExpression = String.format("%s %s", WHERE_PREFIX, textFilterExpression);
 		}
@@ -149,6 +149,7 @@ public class FilterExpressionTextParser {
 			parser.setErrorHandler(this.errorHandler);
 		}
 
+		// Visitor将语法树转换为通用Filter.Expression，供各向量存储匹配元数据或生成后端查询。
 		var filterExpressionVisitor = new FilterExpressionVisitor();
 		try {
 			Filter.Operand operand = filterExpressionVisitor.visit(parser.where());

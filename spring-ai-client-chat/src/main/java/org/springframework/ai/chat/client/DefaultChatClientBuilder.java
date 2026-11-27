@@ -111,8 +111,8 @@ public class DefaultChatClientBuilder implements Builder {
 		Assert.notNull(chatModel, "the " + ChatModel.class.getName() + " must be non-null");
 		Assert.notNull(observationRegistry, "the " + ObservationRegistry.class.getName() + " must be non-null");
 
-		// 手工创建客户端也能获得工具执行能力，并让默认工具管理器复用同一个观测注册表。
-		// 显式传入的工具 Advisor Builder 由调用方负责配置，下面不会重写其中的管理器。
+		// 未传入工具Advisor构建器时，为手工创建的客户端提供默认ToolCallingManager和同一个观测注册表。
+		// 调用方或Spring容器传入构建器时，沿用其中配置的管理器。
 		toolCallingAdvisorBuilder = Objects.requireNonNullElse(
 				toolCallingAdvisorBuilder,
 				ToolCallingAdvisor.builder().toolCallingManager(ToolCallingManager.builder().observationRegistry(observationRegistry).build()));

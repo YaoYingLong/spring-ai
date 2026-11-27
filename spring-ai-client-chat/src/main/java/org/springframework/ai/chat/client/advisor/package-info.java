@@ -16,6 +16,9 @@
 
 /**
  * Provides classes for advising chat clients.
+ * <p>
+ * spring-ai-client-chat负责组装Prompt和Advisor链。DefaultChatClient将请求交给链，
+ * 记忆、检索和工具Advisor在模型调用前后处理数据，末尾的模型Advisor把Prompt交给ChatModel。
  */
 @NullMarked
 package org.springframework.ai.chat.client.advisor;

@@ -962,12 +962,11 @@ public final class OpenAiChatModel implements ChatModel {
 			}
 		}
 
-		// 第三阶段：解析 ToolCallback/工具名对应的定义，只发送名称、描述和输入 Schema。
-		// 此处调用 resolveToolDefinitions，不调用 executeToolCalls；工具执行属于上层 Advisor。
+		// 从请求的ToolCallback提取名称、描述和输入Schema，写入Chat Completions请求。
+		// 模型据此生成调用参数，ToolCallingAdvisor收到响应后再决定是否执行。
 		// Add the tool definitions to the request's tools parameter.
 		List<ToolDefinition> toolDefinitions = this.toolCallingManager.resolveToolDefinitions(requestOptions);
 		if (!CollectionUtils.isEmpty(toolDefinitions)) {
-			// 这里的作用其实就是将List<ToolDefinition>转换成OpenAI的Sdk中自带的List<ChatCompletionTool>
 			builder.tools(getChatCompletionTools(toolDefinitions, requestOptions));
 		}
 
@@ -1085,11 +1084,10 @@ public final class OpenAiChatModel implements ChatModel {
 		}
 	}
 
-	// 这里的作用其实就是将List<ToolDefinition>转换成OpenAI的Sdk中自带的List<ChatCompletionTool>
 	private List<ChatCompletionTool> getChatCompletionTools(List<ToolDefinition> toolDefinitions,
 															@Nullable OpenAiChatOptions requestOptions) {
-		// strict默认关闭；显式启用后将常规Schema的可选字段改为required + 可空类型。
-		// 这里调整的是发送给模型的协议Schema，不改变Java方法参数或本地工具执行方式。
+		// 工具Schema的strict优先读取本次请求，其次读模型默认选项，均未配置时关闭。
+		// 启用后按OpenAI协议把可选属性改为必填且可空，Java回调仍按原有方法签名绑定参数。
 		return toolDefinitions.stream().map(toolDefinition -> {
 			FunctionParameters.Builder parametersBuilder = FunctionParameters.builder();
 			// Defaults to false: OpenAI's strict mode requires every schema property to
@@ -1268,15 +1266,12 @@ public final class OpenAiChatModel implements ChatModel {
 	 * prompt using this model {@link ChatModel#getOptions() options}. Otherwise, use the
 	 * prompt as is.
 	 * <p>
-	 * 这里的优先级以整份对象为单位：Prompt 有 options 就全部使用它，不能理解为
-	 * “运行时非空字段覆盖默认字段”。只调整部分参数时，应从模型 options 的 mutate() 开始。
+	 * 直接调用模型时，Prompt缺少options才采用默认选项。部分字段定制可从getOptions().mutate()开始。
 	 */
 	private Prompt buildRequestPrompt(Prompt prompt) {
 		if (prompt.getOptions() == null) {
-			// 如果Prompt中不带ChatOptions即使用默认为具体模型配置的
 			return prompt.mutate().chatOptions(this.getOptions()).build();
 		} else {
-			// 如果Prompt中带ChatOptions即使用
 			return prompt;
 		}
 	}

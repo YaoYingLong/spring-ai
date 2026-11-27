@@ -81,6 +81,7 @@ public final class UsageAccumulator {
 	 * @return the updated cumulative total, or {@code null} if still empty
 	 */
 	public @Nullable ChatResponse addRoundResponse(@Nullable ChatResponse roundChatResponse) {
+		// 工具循环和校验重试在一轮模型请求结束时各更新一次累计值。
 		this.accumulated = UsageCalculator.accumulateResponseUsage(roundChatResponse, this.accumulated);
 		return this.accumulated;
 	}
@@ -163,6 +164,7 @@ public final class UsageAccumulator {
 		if (!UsageCalculator.isEmpty(getUsage(roundChatResponse)) || UsageCalculator.isEmpty(accumulatedUsage)) {
 			return Flux.empty();
 		}
+		// 最后一轮没有用量时额外发出仅含累计用量的片段，清空候选项以避免重复输出文本。
 		ChatResponse usageOnlyChatResponse = ChatResponse.builder()
 			.from(accumulatedChatResponse)
 			.generations(List.of())

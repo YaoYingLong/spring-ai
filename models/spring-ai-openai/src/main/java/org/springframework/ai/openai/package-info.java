@@ -14,6 +14,9 @@
  * limitations under the License.
  */
 
+/**
+ * spring-ai-openai通过OpenAI Java SDK适配Chat Completions和Responses两种聊天API。
+ */
 @NullMarked
 package org.springframework.ai.openai;
 

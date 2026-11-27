@@ -91,7 +91,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	 */
 	public static final int DEFAULT_ORDER = Ordered.HIGHEST_PRECEDENCE + 300;
 
-	// 默认的Checker的作用是如果chatResponse不为空且输出的响应中有返回ToolCallPart
+	// 默认按ChatResponse.hasToolCalls()判断是否进入工具执行阶段。
 	protected static final ToolExecutionEligibilityChecker DEFAULT_TOOL_EXECUTION_ELIGIBILITY_CHECKER =
 			chatResponse -> chatResponse != null && chatResponse.hasToolCalls();
 
@@ -100,11 +100,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	private final ToolExecutionEligibilityChecker toolExecutionEligibilityChecker;
 
 	/**
-	 * Set the order close to {@link Ordered#LOWEST_PRECEDENCE} to ensure an advisor is
-	 * executed first in the chain (first for request processing, last for response
-	 * processing).
-	 * <p>
-	 * https://docs.spring.io/spring-ai/reference/api/advisors.html#_advisor_order
+	 * order越小，越早收到请求，越晚收到响应。排在本节点之后的Advisor会参与每次工具继续轮。
 	 */
 	private final int advisorOrder;
 
@@ -143,7 +139,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		Assert.notNull(chatClientRequest, "chatClientRequest must not be null");
 
 		ChatOptions options = chatClientRequest.prompt().getOptions();
-		// 选项随 ChatClientRequest 中的 Prompt 传入；不支持工具选项的模型直接走普通 Advisor 链。
+		// 选项随ChatClientRequest中的Prompt传入；不支持工具选项的模型直接走普通Advisor链。
 		if (!(options instanceof ToolCallingChatOptions toolCallingChatOptions)) {
 			// No tool calling options - skip the tool calling advisor
 			return callAdvisorChain.nextCall(chatClientRequest);
@@ -151,6 +147,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 		chatClientRequest = this.doInitializeLoop(chatClientRequest, callAdvisorChain);
 
+		// 从进入本节点的Prompt取初始消息。外层记忆Advisor可能已在其中加入先前的会话消息。
 		var instructions = chatClientRequest.prompt().getInstructions();
 		// Always the complete history for this turn, independent of what
 		// doGetNextInstructionsForToolCall trims `instructions` down to for forwarding
@@ -160,8 +157,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		// call limit counting.
 		var fullTurnHistory = instructions;
 
-		// instructions 用于向下游转发；fullTurnHistory 用于完整记录本轮工具结果和限额统计。
-		// 两者在关闭内部历史时会分开，不能用裁剪后的转发列表代替 Manager 的完整输入。
+		// instructions是下一次模型调用使用的消息，fullTurnHistory保留各次工具结果供管理器计算限额。
 		ChatClientResponse chatClientResponse = null;
 		UsageAccumulator usageAccumulator = new UsageAccumulator();
 
@@ -250,8 +246,8 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 															 ChatClientResponse chatClientResponse, ToolExecutionResult toolExecutionResult) {
 
 		if (!this.conversationHistoryEnabled) {
-			// 下游记忆 Advisor 负责补全历史时，只传系统指令和最新 tool response，避免重复追加旧消息。
-			// 这一模式需要相应的记忆配置；仅关闭本开关并不会自动建立可续接的完整对话。
+			// 下游记忆Advisor负责补齐历史时，只转发系统指令和最新的ToolResponseMessage。
+			// ToolCallingManager仍接收独立累积的fullTurnHistory。
 			List<Message> history = toolExecutionResult.conversationHistory();
 			if (history.isEmpty()) {
 				return history;
@@ -296,7 +292,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		}
 
 		return Flux.defer(() -> {
-			// 初始化放在订阅时，确保重复订阅拥有独立的用量累积状态；构建 Flux 本身不会执行模型或工具。
+			// 初始化推迟到订阅时。每个进入这里的订阅都有独立的用量累积状态。
 			ChatClientRequest initializedRequest = this.doInitializeLoopStream(chatClientRequest, streamAdvisorChain);
 			// Subscription-local accumulator so usage is not shared across subscriptions.
 			UsageAccumulator usageAccumulator = new UsageAccumulator();
@@ -343,7 +339,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 																 ChatClientRequest originalRequest, ToolCallingChatOptions optionsCopy, UsageAccumulator usageAccumulator) {
 
 		AtomicReference<ChatClientResponse> aggregatedResponseRef = new AtomicReference<>();
-		// Snapshot of the usage accumulated from previous rounds (before this round).
+		// 在本轮纳入用量前取得累计快照，用于修正本轮下发的用量片段。
 		ChatResponse previousAccumulatedResponse = usageAccumulator.accumulatedResponse();
 
 		return CHAT_CLIENT_MESSAGE_AGGREGATOR.aggregateChatClientResponse(responseFlux, aggregatedResponseRef::set)

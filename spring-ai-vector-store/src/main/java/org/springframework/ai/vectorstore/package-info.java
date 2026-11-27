@@ -44,6 +44,9 @@
  * This package is designed to support Retrieval Augmented Generation (RAG) applications
  * by providing a clean separation between read and write operations, allowing components
  * to access only the functionality they need.
+ * <p>
+ * spring-ai-vector-store提供文档写入和检索的公共契约。SearchRequest携带查询文本、相似度与过滤条件，
+ * 具体存储决定如何使用EmbeddingModel及如何执行查询。内存实现可从SimpleVectorStore读起。
  *
  * @see org.springframework.ai.vectorstore.VectorStoreRetriever
  * @see org.springframework.ai.vectorstore.VectorStore

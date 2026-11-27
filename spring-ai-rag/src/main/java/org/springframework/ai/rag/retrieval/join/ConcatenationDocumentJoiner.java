@@ -51,6 +51,8 @@ public class ConcatenationDocumentJoiner implements DocumentJoiner {
 
 		logger.debug("Joining documents by concatenation");
 
+		// 依次展平查询和来源列表，按文档ID保留遍历时首次遇到的结果。
+		// 去重结束后才按原分数降序排列，未提供分数的文档按0.0排序。
 		return new ArrayList<>(documentsForQuery.values()
 			.stream()
 			.flatMap(List::stream)

@@ -20,7 +20,6 @@ import io.micrometer.observation.ObservationRegistry;
 import io.micrometer.tracing.Tracer;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-
 import org.springframework.ai.chat.client.AdvisorParams;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientBuilderCustomizer;
@@ -39,11 +38,7 @@ import org.springframework.ai.observation.TracingAwareLoggingObservationHandler;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.*;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -99,11 +94,8 @@ public class ChatClientAutoConfiguration {
 	@SuppressWarnings("removal")
 	ChatClientBuilderConfigurer chatClientBuilderConfigurer(ObjectProvider<ChatClientCustomizer> customizerProvider,
 															ObjectProvider<ChatClientBuilderCustomizer> builderCustomizerProvider) {
-		// customizerProvider和builderCustomizerProvider是可选的扩展Bean，框架没有提供默认实
-		// 新代码只需要定义ChatClientBuilderCustomizer。 ChatClientCustomizer是旧接口，自2.0.0起标记为弃用并计划移除。
-		// 各类定制器分别按 Spring 顺序收集；Configurer先应用旧customizer，再应用新的builderCustomizerProvider。
-		// 的作用是把Spring容器中注册的公共定制应用到一个已有的ChatClient.Builder上。最典型的场景是：你要自己选ChatModel、自己创建Builder，
-		// 同时希望复用应用统一配置的Advisor、默认提示词或请求选项。
+		// Configurer可将容器中的公共定制应用到任意ChatClient.Builder，包括手工指定ChatModel的Builder。
+		// 两组Bean各自按Spring顺序收集，应用时先执行旧的ChatClientCustomizer，再执行ChatClientBuilderCustomizer。
 		ChatClientBuilderConfigurer configurer = new ChatClientBuilderConfigurer();
 		configurer.setChatClientCustomizers(customizerProvider.orderedStream().toList());
 		configurer.setChatClientBuilderCustomizers(builderCustomizerProvider.orderedStream().toList());
@@ -113,17 +105,17 @@ public class ChatClientAutoConfiguration {
 	@Bean
 	@ConditionalOnMissingBean
 	@ConditionalOnBean(ToolCallingManager.class)
-	ToolCallingAdvisor.Builder<?> toolCallingAdvisorBuilder(ChatClientBuilderProperties properties,
-															ToolCallingManager toolCallingManager,
-															ObjectProvider<ToolExecutionEligibilityChecker> toolExecutionEligibilityChecker) {
-		// 复用容器中的管理器，保留其工具解析、异常策略、调用次数限制和观测配置。
-		// eligibility checker决定一轮响应是否需要执行工具；order决定此Advisor在链中的位置。
+	ToolCallingAdvisor.Builder<?> toolCallingAdvisorBuilder(
+			ChatClientBuilderProperties properties,
+			ToolCallingManager toolCallingManager,
+			ObjectProvider<ToolExecutionEligibilityChecker> toolExecutionEligibilityChecker) {
+		// ToolCallingManager默认由ToolCallingAutoConfiguration装配，也可以由应用提供。
+		// 将该Bean交给Advisor构建器，后续执行工具时沿用它的解析、限额、异常和观测策略。
 		var builder = ToolCallingAdvisor.builder()
-				// 默认是由ToolCallingAutoConfiguration的toolCallingManager创建的bean
 				.toolCallingManager(toolCallingManager)
 				.advisorOrder(properties.getToolCalling().getAdvisorOrder());
 
-		// 如果ToolExecutionEligibilityChecker存在就执行builder::toolExecutionEligibilityChecker
+		// 应用可以提供判定器覆盖默认逻辑，决定收到哪类模型响应时进入工具执行阶段。
 		toolExecutionEligibilityChecker.ifAvailable(builder::toolExecutionEligibilityChecker);
 
 		return builder;
@@ -139,25 +131,21 @@ public class ChatClientAutoConfiguration {
 										 ObjectProvider<ChatClientObservationConvention> chatClientObservationConvention,
 										 ObjectProvider<AdvisorObservationConvention> advisorObservationConvention,
 										 ObjectProvider<ToolCallingAdvisor.Builder<?>> toolCallingAdvisorBuilder) {
-		// 1. 为这次容器获取创建新 Builder，同时传入模型、两层观测 Convention 和工具 Advisor 构建器。
-		// 这些 Observation 分别描述客户端请求、Advisor 和模型调用，不应理解为同一个记录对象。
-		// 这里默认返回的是DefaultChatClientBuilder
+		// prototype让容器每次提供新的ChatClient.Builder，注入已选定的ChatModel及可选的观测和工具配置。
 		ChatClient.Builder builder = ChatClient.builder(
-				// 具体的ChatModel其实是通过OpenAiChatAutoConfiguration之类的自动创建的，所以这里能够直接使用
+				// 使用容器已选定的ChatModel，它可由模型自动配置或应用提供。
 				chatModel,
 				observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP),
-				// 可观测相关的
+				// 客户端Convention用于整次ChatClient请求的观测。
 				chatClientObservationConvention.getIfUnique(),
-				// 可观测相关的
+				// AdvisorConvention用于链上各节点的观测。
 				advisorObservationConvention.getIfUnique(),
-				// toolCallingAdvisorBuilder是本类的toolCallingAdvisorBuilder方法创建的
+				// 没有工具Advisor构建器Bean时，由DefaultChatClientBuilder创建默认构建器。
 				toolCallingAdvisorBuilder.getIfAvailable());
-		// ToolCalling的enabled的默认值为true
 		if (!properties.getToolCalling().isEnabled()) {
-			// 开关控制默认工具 Advisor 的自动注册，不删除容器中的工具定义或 ToolCallingManager。
+			// 将禁用设置写成默认Advisor参数，随后由DefaultChatClient读取并决定是否自动注册。
 			builder.defaultAdvisors(AdvisorParams.toolCallingAdvisorAutoRegister(false));
 		}
-		// 这里其实就是执行上面chatClientBuilderConfigurer方法中添加的ChatClientCustomizer和ChatClientBuilderCustomizer
 		return chatClientBuilderConfigurer.configure(builder);
 	}
 

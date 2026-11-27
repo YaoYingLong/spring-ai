@@ -167,8 +167,7 @@ public class SimpleVectorStore extends AbstractObservationVectorStore {
 
 	@Override
 	public List<Document> doSimilaritySearch(SearchRequest request) {
-		// 先将查询的内容转换成向量
-		// 每次查询只生成一个查询向量，文档向量在入库时生成并保存在 store 中。
+		// 将本次查询文本转换为向量，逐一与通过元数据过滤的已存文档向量计算余弦相似度。
 		float[] userQueryEmbedding = getUserQueryEmbedding(request.getQuery());
 		return this.store.values()
 			.stream()

@@ -211,6 +211,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 		List<Message> conversationHistory = buildConversationHistoryAfterToolExecution(prompt.getInstructions(),
 				assistantMessage, internalToolExecutionResult.toolResponseMessage());
 
+		// 返回新历史和本批的returnDirect，供Advisor决定发起下一次模型调用或直接返回结果。
 		return ToolExecutionResult.builder()
 			.conversationHistory(conversationHistory)
 			.returnDirect(internalToolExecutionResult.returnDirect())
@@ -398,6 +399,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 
 		private int defaultMaxCallsPerTool = DEFAULT_MAX_CALLS_PER_TOOL;
 
+		// 保存按工具名设置的上限覆盖值。未指定的工具使用defaultMaxCallsPerTool。
 		private final Map<String, Integer> maxCallsPerTool = new HashMap<>();
 
 		private final Set<String> toolsExcludedFromLimit = new HashSet<>();

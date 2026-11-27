@@ -126,6 +126,8 @@ public class AsyncMcpToolCallbackProvider implements ToolCallbackProvider, Appli
 	 * <p>
 	 * Retrieves tools asynchronously from each server, creates callbacks, and validates
 	 * uniqueness. Blocks until all tools are discovered.
+	 * <p>
+	 * ChatClient构建请求时取回调，缓存失效则在锁内逐个等待各客户端的listTools()完成。
 	 * @return array of tool callbacks for discovered tools
 	 * @throws IllegalStateException if duplicate tool names exist
 	 */
@@ -181,6 +183,7 @@ public class AsyncMcpToolCallbackProvider implements ToolCallbackProvider, Appli
 
 	@Override
 	public void onApplicationEvent(McpToolsChangedEvent event) {
+		// 收到事件后由下一次getToolCallbacks()重新拉取所有已配置客户端的工具。
 		this.invalidateCache();
 	}
 

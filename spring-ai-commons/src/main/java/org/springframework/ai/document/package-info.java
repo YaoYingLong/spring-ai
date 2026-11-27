@@ -14,6 +14,10 @@
  * limitations under the License.
  */
 
+/**
+ * spring-ai-commons提供文档和内容等基础类型。文档读取、切分和写入环节通过Document传递正文与元数据，
+ * 向量存储可进一步将Document转换为向量索引条目。
+ */
 @NullMarked
 package org.springframework.ai.document;
 

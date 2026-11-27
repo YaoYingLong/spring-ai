@@ -66,7 +66,7 @@ final class DefaultChatClientUtils {
 		// System Text => First in the list
 		String processedSystemText = inputRequest.getSystemText();
 		if (StringUtils.hasText(processedSystemText)) {
-			// 只有提供变量时才调用渲染器；systemParams 与 userParams 分开，避免相互覆盖。
+			// 只有提供变量时才调用渲染器；systemParams与userParams分开，避免相互覆盖。
 			if (!CollectionUtils.isEmpty(inputRequest.getSystemParams())) {
 				processedSystemText = PromptTemplate.builder()
 					.template(processedSystemText)
@@ -108,9 +108,8 @@ final class DefaultChatClientUtils {
 		 * ==========* OPTIONS * ==========
 		 */
 
-		// 从具体模型的选项创建同类型 Builder，保留供应商特有字段和工具能力。
-		// combineWith 以请求定制器的非 null 值覆盖默认值；没有指定的值沿用模型默认值。
-		// 这是 ChatClient 路径的合并步骤，不能据此推断直接 ChatModel.call(prompt) 也会合并。
+		// 先从ChatModel的默认选项派生同类型Builder，再用请求级定制器覆盖已设置的字段。
+		// 模型专有选项和工具能力随具体Builder保留，最终通过Prompt传给模型。
 		ChatOptions.Builder<?> builder = inputRequest.getChatModel().getOptions().mutate();
 		if (inputRequest.getOptionsCustomizer() != null) {
 			builder = builder.combineWith(inputRequest.getOptionsCustomizer());
@@ -118,7 +117,7 @@ final class DefaultChatClientUtils {
 
 		if (builder instanceof ToolCallingChatOptions.Builder<?> tbuilder) {
 
-			// 已注册的回调直接使用；Provider 到构建本次请求时才展开，可反映动态工具集合。
+			// 汇总直接注册的回调和Provider在构建请求时返回的回调，再按工具名校验重复。
 			List<ToolCallback> toolCallbacks = new ArrayList<>(inputRequest.getToolCallbacks());
 			for (var provider : inputRequest.getToolCallbackProviders()) {
 				toolCallbacks.addAll(java.util.List.of(provider.getToolCallbacks()));
@@ -142,8 +141,7 @@ final class DefaultChatClientUtils {
 		 * ==========* REQUEST * ==========
 		 */
 
-		// advisorParams 进入请求 context，例如 conversationId、RAG 过滤条件、结构化输出开关。
-		// 它与 userParams 的职责不同：后者已经在上面渲染为提示文本。
+		// 将advisorParams复制到请求context，供后续Advisor读取会话ID、检索过滤条件等参数。
 		Builder promptBuilder = Prompt.builder().messages(processedMessages).chatOptions(processedChatOptions);
 		return ChatClientRequest.builder()
 			.prompt(promptBuilder.build())

@@ -22,6 +22,9 @@
  * abstracting the complexities involved in model invocation and result processing. The
  * use of generics enhances the API's capability to work with a wide range of models,
  * ensuring a broad applicability across diverse AI scenarios.
+ * <p>
+ * spring-ai-model定义聊天、向量化等模型契约，也提供消息、会话记忆和工具回调等公共组件。
+ * 从ChatModel进入可沿Prompt、Message、ChatResponse阅读，请求协议的转换由具体模型实现负责。
  *
  */
 

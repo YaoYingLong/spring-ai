@@ -30,6 +30,8 @@
  * The classes in this package enable seamless integration between Spring AI applications
  * and MCP servers, allowing language models to discover and invoke tools through a
  * standardized protocol.
+ * <p>
+ * mcp/common将MCP客户端发现的工具桥接为ToolCallback，执行该回调时向对应服务发送tools/call。
  *
  * @author Christian Tzolov
  * @since 1.0.0

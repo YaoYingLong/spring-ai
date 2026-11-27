@@ -36,6 +36,9 @@ import org.springframework.util.CollectionUtils;
  * Automatically discovers and exposes tools from multiple MCP servers as Spring AI
  * {@link ToolCallback} instances.
  *
+ * <p>
+ * ChatClient构建请求时从本Provider取ToolCallback，收到工具变更事件后，下次取回调时重新发现。
+ *
  * @author Christian Tzolov
  * @author YunKui Lu
  * @since 1.0.0
@@ -127,6 +130,7 @@ public class SyncMcpToolCallbackProvider implements ToolCallbackProvider, Applic
 		if (this.invalidateCache) {
 			this.lock.lock();
 			try {
+				// 获锁后再次检查，等待期间可能已有其他调用完成刷新。
 				if (this.invalidateCache) {
 					this.cachedToolCallbacks = this.mcpClients.stream()
 						.flatMap(mcpClient -> mcpClient.listTools()
@@ -142,6 +146,7 @@ public class SyncMcpToolCallbackProvider implements ToolCallbackProvider, Applic
 								.build()))
 						.toList();
 
+					// 校验模型看到的工具名跨连接唯一，通过后才标记缓存有效。
 					this.validateToolCallbacks(this.cachedToolCallbacks);
 					this.invalidateCache = false;
 				}

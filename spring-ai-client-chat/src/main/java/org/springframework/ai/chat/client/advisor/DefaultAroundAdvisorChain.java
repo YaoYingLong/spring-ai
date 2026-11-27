@@ -16,28 +16,15 @@
 
 package org.springframework.ai.chat.client.advisor;
 
-import java.util.ArrayList;
-import java.util.Deque;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.concurrent.ConcurrentLinkedDeque;
-
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import io.micrometer.observation.contextpropagation.ObservationThreadLocalAccessor;
 import org.jspecify.annotations.Nullable;
-import reactor.core.publisher.Flux;
-
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientMessageAggregator;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
-import org.springframework.ai.chat.client.advisor.api.Advisor;
-import org.springframework.ai.chat.client.advisor.api.BaseAdvisorChain;
-import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
-import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
-import org.springframework.ai.chat.client.advisor.api.StreamAdvisor;
-import org.springframework.ai.chat.client.advisor.api.StreamAdvisorChain;
+import org.springframework.ai.chat.client.advisor.api.*;
 import org.springframework.ai.chat.client.advisor.observation.AdvisorObservationContext;
 import org.springframework.ai.chat.client.advisor.observation.AdvisorObservationConvention;
 import org.springframework.ai.chat.client.advisor.observation.AdvisorObservationDocumentation;
@@ -45,6 +32,13 @@ import org.springframework.ai.chat.client.advisor.observation.DefaultAdvisorObse
 import org.springframework.core.OrderComparator;
 import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
+import reactor.core.publisher.Flux;
+
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * Default implementation for the {@link BaseAdvisorChain}. Used by the {@link ChatClient}
@@ -110,7 +104,7 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 			throw new IllegalStateException("No CallAdvisors available to execute");
 		}
 
-		// 每次只取一个节点，是否继续以及何时继续，由该 Advisor 调用本链的 nextCall 决定。
+		// 当前节点在执行前出队。传给adviseCall的this已指向下一个待执行节点。
 		var advisor = this.callAdvisors.pop();
 
 		var observationContext = AdvisorObservationContext.builder()
@@ -123,6 +117,7 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 			.observation(this.observationConvention, DEFAULT_OBSERVATION_CONVENTION, () -> observationContext,
 					this.observationRegistry)
 			.observe(() -> {
+				// Advisor可修改请求后调用nextCall继续，也可直接返回响应以结束本次链式调用。
 				var chatClientResponse = advisor.adviseCall(chatClientRequest, this);
 				observationContext.setChatClientResponse(chatClientResponse);
 				return chatClientResponse;
@@ -133,7 +128,7 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 	public Flux<ChatClientResponse> nextStream(ChatClientRequest chatClientRequest) {
 		Assert.notNull(chatClientRequest, "the chatClientRequest cannot be null");
 
-		// 流式节点的取出也推迟到订阅时；构建 Flux 本身不应提前消费链上的节点。
+		// 流式节点在订阅时出队。重复订阅同一条链会继续消费当前队列。
 		return Flux.deferContextual(contextView -> {
 			if (this.streamAdvisors.isEmpty()) {
 				return Flux.error(new IllegalStateException("No StreamAdvisors available to execute"));
@@ -188,8 +183,8 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 
 	private DefaultAroundAdvisorChain copyAdvisorsAfter(List<? extends Advisor> advisors, Advisor after) {
 
-		// 依据原始列表定位当前 Advisor，只复制它后面的节点，既重置游标，也避免递归进入自己。
-		// 例如工具执行结束后，下一轮需要再次经过下游记忆/检索/模型节点。
+		// 在原始列表中定位当前Advisor，用其后的节点创建新队列。
+		// 工具继续轮和结构化输出重试以此重跑下游，沿用同一批Advisor实例。
 		Assert.notNull(after, "The after advisor must not be null");
 		Assert.notNull(advisors, "The advisors must not be null");
 
@@ -302,7 +297,10 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 		}
 
 		public DefaultAroundAdvisorChain build() {
-			return new DefaultAroundAdvisorChain(this.observationRegistry, this.callAdvisors, this.streamAdvisors,
+			return new DefaultAroundAdvisorChain(
+					this.observationRegistry,
+					this.callAdvisors,
+					this.streamAdvisors,
 					this.observationConvention);
 		}
 

@@ -16,30 +16,11 @@
 
 package org.springframework.ai.chat.client;
 
-import java.io.IOException;
-import java.net.URISyntaxException;
-import java.net.URL;
-import java.nio.charset.Charset;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.function.Consumer;
-
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import io.micrometer.observation.contextpropagation.ObservationThreadLocalAccessor;
 import org.jspecify.annotations.Nullable;
-import reactor.core.publisher.Flux;
-
-import org.springframework.ai.chat.client.advisor.ChatModelCallAdvisor;
-import org.springframework.ai.chat.client.advisor.ChatModelStreamAdvisor;
-import org.springframework.ai.chat.client.advisor.DefaultAroundAdvisorChain;
-import org.springframework.ai.chat.client.advisor.StructuredOutputValidationAdvisor;
-import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
+import org.springframework.ai.chat.client.advisor.*;
 import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.api.BaseAdvisorChain;
 import org.springframework.ai.chat.client.advisor.api.MemoryAdvisor;
@@ -70,6 +51,14 @@ import org.springframework.util.Assert;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.MimeType;
 import org.springframework.util.StringUtils;
+import reactor.core.publisher.Flux;
+
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.charset.Charset;
+import java.util.*;
+import java.util.function.Consumer;
 
 /**
  * The default implementation of {@link ChatClient} as created by the
@@ -664,7 +653,7 @@ public class DefaultChatClient implements ChatClient {
 		private ChatClientResponse doGetObservableChatClientResponse(ChatClientRequest chatClientRequest,
 				BaseAdvisorChain advisorChain) {
 
-			// 客户端观测包围整个 Advisor 链，因此包含检索、工具循环等开销。
+			// 客户端观测包围整个Advisor链，因此包含检索、工具循环等开销。
 			// 模型适配器内部还有单次模型请求的观测，两者不是重复统计同一层职责。
 			String outputFormat = (String) chatClientRequest.context()
 				.getOrDefault(ChatClientAttributes.OUTPUT_FORMAT.getKey(), null);
@@ -844,21 +833,47 @@ public class DefaultChatClient implements ChatClient {
 
 		/* copy constructor */
 		DefaultChatClientRequestSpec(DefaultChatClientRequestSpec ccr) {
-			this(ccr.chatModel, ccr.userText, ccr.userParams, ccr.userMetadata, ccr.systemText, ccr.systemParams,
-					ccr.systemMetadata, ccr.toolCallbacks, ccr.toolCallbackProviders, ccr.messages, ccr.media,
-					ccr.optionsCustomizer, ccr.advisors, ccr.advisorParams, ccr.observationRegistry,
-					ccr.chatClientObservationConvention, ccr.toolContext, ccr.templateRenderer,
-					ccr.advisorObservationConvention, ccr.toolCallingAdvisorBuilder);
+			this(ccr.chatModel,
+					ccr.userText,
+					ccr.userParams,
+					ccr.userMetadata,
+					ccr.systemText,
+					ccr.systemParams,
+					ccr.systemMetadata,
+					ccr.toolCallbacks,
+					ccr.toolCallbackProviders,
+					ccr.messages,
+					ccr.media,
+					ccr.optionsCustomizer,
+					ccr.advisors,
+					ccr.advisorParams,
+					ccr.observationRegistry,
+					ccr.chatClientObservationConvention,
+					ccr.toolContext,
+					ccr.templateRenderer,
+					ccr.advisorObservationConvention,
+					ccr.toolCallingAdvisorBuilder);
 		}
 
-		public DefaultChatClientRequestSpec(ChatModel chatModel, @Nullable String userText,
-				Map<String, Object> userParams, Map<String, Object> userMetadata, @Nullable String systemText,
-				Map<String, Object> systemParams, Map<String, Object> systemMetadata, List<ToolCallback> toolCallbacks,
-				List<ToolCallbackProvider> toolCallbackProviders, List<Message> messages, List<Media> media,
-				ChatOptions.@Nullable Builder<?> customizer, List<Advisor> advisors, Map<String, Object> advisorParams,
+		public DefaultChatClientRequestSpec(
+				ChatModel chatModel,
+				@Nullable String userText,
+				Map<String, Object> userParams,
+				Map<String, Object> userMetadata,
+				@Nullable String systemText,
+				Map<String, Object> systemParams,
+				Map<String, Object> systemMetadata,
+				List<ToolCallback> toolCallbacks,
+				List<ToolCallbackProvider> toolCallbackProviders,
+				List<Message> messages,
+				List<Media> media,
+				ChatOptions.@Nullable Builder<?> customizer,
+				List<Advisor> advisors,
+				Map<String, Object> advisorParams,
 				ObservationRegistry observationRegistry,
 				@Nullable ChatClientObservationConvention chatClientObservationConvention,
-				Map<String, Object> toolContext, @Nullable TemplateRenderer templateRenderer,
+				Map<String, Object> toolContext,
+				@Nullable TemplateRenderer templateRenderer,
 				@Nullable AdvisorObservationConvention advisorObservationConvention,
 				ToolCallingAdvisor.Builder<?> toolCallingAdvisorBuilder) {
 
@@ -1014,6 +1029,7 @@ public class DefaultChatClient implements ChatClient {
 			Assert.notNull(consumer, "consumer cannot be null");
 			var advisorSpec = new DefaultAdvisorSpec();
 			consumer.accept(advisorSpec);
+			// 将本次配置的Advisor参数并入请求。同名参数覆盖Builder提供的默认值。
 			this.advisorParams.putAll(advisorSpec.getParams());
 			this.advisors.addAll(advisorSpec.getAdvisors());
 			return this;
@@ -1112,6 +1128,8 @@ public class DefaultChatClient implements ChatClient {
 			}
 
 			if (!pojos.isEmpty()) {
+				// 普通对象在注册时经ToolCallbacks.from(...)扫描@Tool方法并生成回调。
+				// ToolCallbackProvider保留到DefaultChatClientUtils构建本次请求时再展开。
 				this.toolCallbacks.addAll(Arrays.asList(ToolCallbacks.from(pojos.toArray())));
 			}
 
@@ -1223,10 +1241,13 @@ public class DefaultChatClient implements ChatClient {
 
 		@Override
 		public CallResponseSpec call() {
-			// 构建执行链并冻结本轮输入到请求对象；远程调用在响应 Spec 的结果读取方法中发生。
+			// 组装本次请求和执行链。读取CallResponseSpec的结果时才进入链并调用模型。
 			BaseAdvisorChain advisorChain = buildAdvisorChain();
-			return new DefaultCallResponseSpec(DefaultChatClientUtils.toChatClientRequest(this), advisorChain,
-					this.observationRegistry, this.chatClientObservationConvention);
+			return new DefaultCallResponseSpec(
+					DefaultChatClientUtils.toChatClientRequest(this),
+					advisorChain,
+					this.observationRegistry,
+					this.chatClientObservationConvention);
 		}
 
 		@Override
@@ -1238,7 +1259,7 @@ public class DefaultChatClient implements ChatClient {
 		}
 
 		private BaseAdvisorChain buildAdvisorChain() {
-			// 工具循环放在 Advisor 层：先补齐默认工具 Advisor，再确保整条链只有一个工具调度者。
+			// 先按请求设置尝试补齐默认工具Advisor，再验证同一条链最多有一个ToolAdvisor。
 			autoRegisterToolCallingAdvisor();
 			validateSingleToolAdvisor();
 
@@ -1269,15 +1290,15 @@ public class DefaultChatClient implements ChatClient {
 		 * for every tool-call iteration.
 		 */
 		private void autoRegisterToolCallingAdvisor() {
-
-			// 即使没有静态注册工具，也保留默认工具 Advisor，以接住其他 Advisor 动态注入的工具。
-			// 调用方可通过 advisorParams 显式关闭，或自行提供一个 ToolAdvisor 接管整个循环。
+			// Builder默认参数和本次请求参数共用这个键。该键只识别Boolean.FALSE为关闭。
+			// 即使没有静态注册工具，默认Advisor仍可处理后续动态注入的工具。
 			boolean autoRegisterDisabled = Boolean.FALSE
 				.equals(this.advisorParams.get(ChatClientAttributes.TOOL_CALLING_ADVISOR_AUTO_REGISTER.getKey()));
 			if (autoRegisterDisabled) {
 				return;
 			}
 
+			// Builder默认配置或本次请求已提供ToolAdvisor时，沿用现有实例。
 			boolean hasToolCallingAdvisor = this.advisors.stream().anyMatch(a -> a instanceof ToolAdvisor);
 			if (hasToolCallingAdvisor) {
 				return;
@@ -1285,17 +1306,19 @@ public class DefaultChatClient implements ChatClient {
 
 			int configuredOrder = this.toolCallingAdvisorBuilder.getAdvisorOrder();
 
-			// 工具 Advisor 每轮只重新执行自己下游的链。若记忆 Advisor 在下游，它每轮都会补历史，
-			// 此时关闭工具 Advisor 自己的历史累积，避免两个组件重复装入同一段工具对话。
+			// 记忆Advisor位于下游时，每次模型调用都由它补齐历史。
+			// 此时只裁剪工具Advisor向下游发送的消息，供ToolCallingManager计数的完整历史仍会累积。
 			boolean hasDownstreamMemoryAdvisor = this.advisors.stream()
 				.anyMatch(a -> a instanceof MemoryAdvisor && a.getOrder() > configuredOrder);
 
+			// 复制Builder后再应用本轮的记忆设置，避免修改其他请求共享的工具配置。
 			this.advisors.add(this.toolCallingAdvisorBuilder.copy()
 				.conversationHistoryEnabled(!hasDownstreamMemoryAdvisor)
 				.build());
 		}
 
 		private void validateSingleToolAdvisor() {
+			// 禁用自动注册时允许没有ToolAdvisor。若有多个，报错时列出名称和顺序。
 			List<Advisor> toolAdvisors = this.advisors.stream().filter(a -> a instanceof ToolAdvisor).toList();
 			if (toolAdvisors.size() > 1) {
 				String names = String.join(", ",
