@@ -93,6 +93,7 @@ public interface ToolCallingChatOptions extends ChatOptions {
 		if (CollectionUtils.isEmpty(toolCallbacks)) {
 			return;
 		}
+		// 如果存在重复的工具名称直接抛出异常
 		List<String> duplicateToolNames = ToolUtils.getDuplicateToolNames(toolCallbacks);
 		if (!duplicateToolNames.isEmpty()) {
 			throw new IllegalStateException("Multiple tools with the same name (%s) found in ToolCallingChatOptions"

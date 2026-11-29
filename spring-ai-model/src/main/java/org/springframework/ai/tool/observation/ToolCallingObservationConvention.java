@@ -24,6 +24,8 @@ import io.micrometer.observation.ObservationConvention;
  *
  * @author Thomas Vitale
  * @since 1.0.0
+ *
+ * 可以通过自定义ToolCallingObservationConvention Bean来自定义指标名与Span标签
  */
 public interface ToolCallingObservationConvention extends ObservationConvention<ToolCallingObservationContext> {
 

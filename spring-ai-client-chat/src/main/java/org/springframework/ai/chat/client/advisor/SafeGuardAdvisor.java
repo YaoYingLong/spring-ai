@@ -46,6 +46,8 @@ import org.springframework.util.CollectionUtils;
  * @author Thomas Vitale
  * @author Dimitar Proynov
  * @since 1.0.0
+ *
+ * 条件短路拦截型
  */
 public class SafeGuardAdvisor implements CallAdvisor, StreamAdvisor {
 

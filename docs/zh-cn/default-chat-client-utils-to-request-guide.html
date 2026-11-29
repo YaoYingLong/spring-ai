@@ -1,0 +1,1710 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spring AI DefaultChatClientUtils.toChatClientRequest() 深度拆解与实战指南</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --bg-card: #ffffff;
+    --bg-soft: #f1f5f9;
+    --bg-code: #0f172a;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --border: #e2e8f0;
+    --primary: #10b981;
+    --primary-dark: #059669;
+    --primary-soft: #ecfdf5;
+    --blue: #2563eb;
+    --blue-soft: #eff6ff;
+    --purple: #7c3aed;
+    --purple-soft: #f5f3ff;
+    --amber: #d97706;
+    --amber-soft: #fffbeb;
+    --red: #dc2626;
+    --red-soft: #fef2f2;
+    --cyan: #0891b2;
+    --cyan-soft: #ecfeff;
+    --shadow: 0 4px 20px rgba(15, 23, 42, 0.06);
+    --radius: 14px;
+    --sidebar-w: 280px;
+    --mono: "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
+    --sans: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  }
+
+  [data-theme="dark"] {
+    --bg: #0b1120;
+    --bg-card: #111827;
+    --bg-soft: #1e293b;
+    --bg-code: #020617;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --border: #1f2937;
+    --primary: #34d399;
+    --primary-dark: #10b981;
+    --primary-soft: rgba(16, 185, 129, 0.14);
+    --blue: #60a5fa;
+    --blue-soft: rgba(59, 130, 246, 0.14);
+    --purple: #a78bfa;
+    --purple-soft: rgba(139, 92, 246, 0.14);
+    --amber: #fbbf24;
+    --amber-soft: rgba(245, 158, 11, 0.14);
+    --red: #f87171;
+    --red-soft: rgba(239, 68, 68, 0.14);
+    --cyan: #22d3ee;
+    --cyan-soft: rgba(6, 182, 212, 0.14);
+    --shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.72;
+    font-size: 15px;
+  }
+
+  .layout { display: flex; min-height: 100vh; }
+
+  /* Sidebar */
+  aside.sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: var(--sidebar-w);
+    background: var(--bg-card);
+    border-right: 1px solid var(--border);
+    padding: 20px 16px;
+    overflow-y: auto;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-logo {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #10b981, #2563eb);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+  .brand h1 { margin: 0; font-size: 14px; line-height: 1.3; }
+  .brand .sub { font-size: 11px; color: var(--text-muted); font-family: var(--mono); }
+
+  .sidebar-controls { display: flex; gap: 8px; }
+  .search-input {
+    flex: 1; min-width: 0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--primary); }
+  .theme-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-soft);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 10px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .theme-btn:hover { border-color: var(--primary); }
+
+  nav.toc { display: flex; flex-direction: column; gap: 3px; }
+  nav.toc .group-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin: 10px 8px 4px;
+    font-weight: 700;
+  }
+  nav.toc a {
+    text-decoration: none;
+    color: var(--text-muted);
+    font-size: 13px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    transition: all 0.15s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  nav.toc a:hover { background: var(--bg-soft); color: var(--text); }
+  nav.toc a.active {
+    background: var(--primary-soft);
+    color: var(--primary-dark);
+    font-weight: 600;
+  }
+  [data-theme="dark"] nav.toc a.active { color: var(--primary); }
+  .toc-num {
+    font-family: var(--mono);
+    font-size: 11px;
+    opacity: 0.7;
+    min-width: 18px;
+  }
+
+  /* Main */
+  main.content {
+    margin-left: var(--sidebar-w);
+    flex: 1;
+    max-width: 1120px;
+    padding: 32px 42px 96px;
+  }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, #064e3b 0%, #0f172a 55%, #1e3a8a 100%);
+    color: #f8fafc;
+    border-radius: 18px;
+    padding: 34px 36px;
+    margin-bottom: 32px;
+    box-shadow: var(--shadow);
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    right: -60px; top: -60px;
+    width: 260px; height: 260px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(52, 211, 153, 0.28), transparent 70%);
+    pointer-events: none;
+  }
+  .hero-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .hero-badge {
+    font-size: 12px;
+    font-family: var(--mono);
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  .hero h2 { margin: 0 0 10px; font-size: 27px; line-height: 1.3; }
+  .hero p { margin: 0; color: #cbd5e1; max-width: 820px; font-size: 15px; }
+  .hero-meta {
+    margin-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+  }
+  .hero-stat {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .hero-stat .k { font-size: 11.5px; color: #94a3b8; font-family: var(--mono); }
+  .hero-stat .v { font-size: 14px; font-weight: 700; margin-top: 2px; color: #fff; }
+
+  /* Sections & Cards */
+  section { margin-bottom: 42px; scroll-margin-top: 24px; }
+  .sec-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--border);
+  }
+  .sec-num {
+    width: 34px; height: 34px;
+    border-radius: 10px;
+    background: var(--primary-soft);
+    color: var(--primary-dark);
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-family: var(--mono);
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  [data-theme="dark"] .sec-num { color: var(--primary); }
+  .sec-header h2 { margin: 0; font-size: 22px; }
+  .sec-header .sec-sub { font-size: 13px; color: var(--text-muted); margin-left: auto; font-family: var(--mono); }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px 24px;
+    box-shadow: var(--shadow);
+    margin-bottom: 18px;
+  }
+  .card h3 { margin: 0 0 12px; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+  .card h4 { margin: 16px 0 8px; font-size: 15px; }
+
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+  /* Tags & Badges */
+  .tag {
+    display: inline-block;
+    font-size: 11.5px;
+    font-family: var(--mono);
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 6px;
+    vertical-align: middle;
+  }
+  .tag-green { background: var(--primary-soft); color: var(--primary-dark); }
+  .tag-blue { background: var(--blue-soft); color: var(--blue); }
+  .tag-purple { background: var(--purple-soft); color: var(--purple); }
+  .tag-amber { background: var(--amber-soft); color: var(--amber); }
+  .tag-red { background: var(--red-soft); color: var(--red); }
+  .tag-cyan { background: var(--cyan-soft); color: var(--cyan); }
+  [data-theme="dark"] .tag-green { color: var(--primary); }
+
+  /* Callouts */
+  .callout {
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin: 14px 0;
+    border-left: 4px solid;
+    font-size: 14.5px;
+  }
+  .callout strong.title { display: block; margin-bottom: 4px; font-size: 14.5px; }
+  .callout-info { background: var(--blue-soft); border-color: var(--blue); }
+  .callout-tip { background: var(--primary-soft); border-color: var(--primary); }
+  .callout-warn { background: var(--amber-soft); border-color: var(--amber); }
+  .callout-danger { background: var(--red-soft); border-color: var(--red); }
+
+  /* Inline code & Code blocks */
+  code {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    background: var(--bg-soft);
+    padding: 2px 6px;
+    border-radius: 5px;
+    color: var(--purple);
+  }
+  pre {
+    background: var(--bg-code);
+    color: #e2e8f0;
+    border-radius: 12px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.65;
+    margin: 12px 0;
+    border: 1px solid rgba(148, 163, 184, 0.16);
+  }
+  pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  .code-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #1e293b;
+    color: #94a3b8;
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 7px 14px;
+    border-radius: 12px 12px 0 0;
+    margin-top: 12px;
+  }
+  .code-header + pre {
+    margin-top: 0;
+    border-radius: 0 0 12px 12px;
+    border-top: none;
+  }
+
+  /* Syntax highlighting tokens */
+  .kw { color: #c084fc; }
+  .ty { color: #38bdf8; }
+  .st { color: #86efac; }
+  .cm { color: #64748b; font-style: italic; }
+  .fn { color: #fde047; }
+  .nu { color: #fb923c; }
+  .ln {
+    display: inline-block;
+    width: 34px;
+    color: #475569;
+    user-select: none;
+    text-align: right;
+    margin-right: 14px;
+  }
+  .code-line { display: block; padding: 0 6px; border-radius: 4px; }
+  .code-line.hl { background: rgba(16, 185, 129, 0.22); border-left: 3px solid #34d399; padding-left: 3px; }
+  .code-line.hl-warn { background: rgba(245, 158, 11, 0.22); border-left: 3px solid #fbbf24; padding-left: 3px; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; margin: 12px 0; border-radius: 12px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.8px; }
+  th {
+    background: var(--bg-soft);
+    text-align: left;
+    padding: 11px 14px;
+    font-weight: 700;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(148, 163, 184, 0.06); }
+
+  /* Diagram container */
+  .diagram-box {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    overflow-x: auto;
+    margin: 14px 0;
+  }
+  .diagram-box svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+
+  /* Four maps isolation grid */
+  .map-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    background: var(--bg-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .map-card .map-title { font-family: var(--mono); font-weight: 700; font-size: 13.5px; }
+  .map-card .map-dest { font-size: 12.5px; color: var(--text-muted); }
+  .map-card .map-sent { font-size: 12px; font-weight: 700; margin-top: auto; padding-top: 6px; border-top: 1px dashed var(--border); }
+
+  /* Interactive Stepper */
+  .stepper-shell {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+  }
+  .stepper-top {
+    background: var(--bg-soft);
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .stepper-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .step-pill {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .step-pill:hover { border-color: var(--primary); color: var(--text); }
+  .step-pill.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+  .stepper-nav { display: flex; gap: 8px; }
+  .nav-btn {
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text);
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .nav-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary-dark); }
+  .nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .stepper-body {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    min-height: 430px;
+  }
+  .stepper-code {
+    background: var(--bg-code);
+    color: #e2e8f0;
+    padding: 18px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    overflow-x: auto;
+    border-right: 1px solid var(--border);
+  }
+  .stepper-state {
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .state-title { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .state-desc { font-size: 14px; color: var(--text-muted); margin: 0; }
+  .snapshot-box {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .snapshot-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    font-family: var(--mono);
+  }
+  .diff-add { color: #059669; font-weight: 700; }
+  [data-theme="dark"] .diff-add { color: #34d399; }
+  .diff-del { color: #dc2626; text-decoration: line-through; opacity: 0.8; }
+  [data-theme="dark"] .diff-del { color: #f87171; }
+  .diff-mod { color: #d97706; font-weight: 700; }
+  [data-theme="dark"] .diff-mod { color: #fbbf24; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 9px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .tab-btn.active { color: var(--primary-dark); border-bottom-color: var(--primary); }
+  [data-theme="dark"] .tab-btn.active { color: var(--primary); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Accordion pitfalls */
+  details.pitfall {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-card);
+    margin-bottom: 10px;
+    overflow: hidden;
+  }
+  details.pitfall summary {
+    padding: 13px 18px;
+    font-weight: 700;
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  details.pitfall summary::-webkit-details-marker { display: none; }
+  details.pitfall summary::after {
+    content: "▸";
+    margin-left: auto;
+    transition: transform 0.2s;
+    color: var(--text-muted);
+  }
+  details.pitfall[open] summary::after { transform: rotate(90deg); }
+  details.pitfall .pitfall-body {
+    padding: 0 18px 16px;
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+    font-size: 14.3px;
+  }
+
+  /* Responsive */
+  @media (max-width: 1024px) {
+    aside.sidebar { display: none; }
+    main.content { margin-left: 0; padding: 20px 18px 64px; }
+    .grid-2, .grid-3, .grid-4, .stepper-body { grid-template-columns: 1fr; }
+    .stepper-code { border-right: none; border-bottom: 1px solid var(--border); }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <!-- Left TOC Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">AI</div>
+      <div>
+        <h1>toChatClientRequest 拆解</h1>
+        <div class="sub">DefaultChatClientUtils.java</div>
+      </div>
+    </div>
+
+    <div class="sidebar-controls">
+      <input id="tocSearch" class="search-input" type="text" placeholder="筛选章节..." />
+      <button id="themeToggle" class="theme-btn" title="切换亮色/暗色主题">🌙</button>
+    </div>
+
+    <nav class="toc" id="tocNav">
+      <div class="group-title">全局脉络</div>
+      <a href="#sec-position"><span class="toc-num">01</span>它在哪里被调用？扮演什么角色？</a>
+      <a href="#sec-io"><span class="toc-num">02</span>输入 Spec 与输出 Request 对照</a>
+      <a href="#sec-four-maps"><span class="toc-num">03</span>最关键原则：四套 Map 严格隔离</a>
+
+      <div class="group-title">三大阶段源码精读</div>
+      <a href="#sec-stage1"><span class="toc-num">04</span>阶段一：MESSAGES 顺序与渲染</a>
+      <a href="#sec-stage2"><span class="toc-num">05</span>阶段二：OPTIONS 与工具装配（难点）</a>
+      <a href="#sec-stage3"><span class="toc-num">06</span>阶段三：Prompt 与 Context 封箱</a>
+
+      <div class="group-title">实例演练与避坑</div>
+      <a href="#sec-example"><span class="toc-num">07</span>完整实战：电商售后客服单步推演</a>
+      <a href="#sec-pitfalls"><span class="toc-num">08</span>6 大高频踩坑与源码铁证</a>
+      <a href="#sec-next"><span class="toc-num">09</span>衔接下游：返回之后发生了什么？</a>
+    </nav>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="content">
+    <!-- Hero -->
+    <div class="hero">
+      <div class="hero-badges">
+        <span class="hero-badge">spring-ai-client-chat</span>
+        <span class="hero-badge">DefaultChatClientUtils.java:55-155</span>
+        <span class="hero-badge">~100 行核心转换逻辑</span>
+      </div>
+      <h2>彻底搞懂 <code>DefaultChatClientUtils.toChatClientRequest(this)</code></h2>
+      <p>
+        这个方法只有短短 100 行，却是 Spring AI <code>ChatClient</code> 流畅 DSL 与底层模型领域对象（<code>Prompt</code> / <code>ChatOptions</code> / Advisor <code>context</code>）之间的<strong>总装配车间</strong>。本文结合当前仓库源码与单元测试，逐段拆解其三大流水线，并通过一个可单步点击追踪的完整业务实例，让你一次看透每个字段的来龙去脉。
+      </p>
+      <div class="hero-meta">
+        <div class="hero-stat">
+          <div class="k">CALL SITE</div>
+          <div class="v">Spec.call() / Spec.stream()</div>
+        </div>
+        <div class="hero-stat">
+          <div class="k">INPUT (this)</div>
+          <div class="v">DefaultChatClientRequestSpec</div>
+        </div>
+        <div class="hero-stat">
+          <div class="k">OUTPUT</div>
+          <div class="v">ChatClientRequest(Prompt, context)</div>
+        </div>
+        <div class="hero-stat">
+          <div class="k">NETWORK I/O</div>
+          <div class="v">无！仅内存组装，不调大模型</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Section 1 -->
+    <section id="sec-position">
+      <div class="sec-header">
+        <div class="sec-num">01</div>
+        <h2>它在哪里被调用？扮演什么角色？</h2>
+        <span class="sec-sub">DefaultChatClient.java:1288-1307</span>
+      </div>
+
+      <div class="card">
+        <h3>一句话抓核心</h3>
+        <p>
+          在使用 <code>ChatClient</code> 时，你先调用的 <code>.system(...)</code>、<code>.user(...)</code>、<code>.messages(...)</code>、<code>.tools(...)</code>、<code>.options(...)</code>、<code>.advisors(...)</code> 全都<strong>只是把原料堆进 <code>DefaultChatClientRequestSpec</code> 这个临时草稿本</strong>，既不渲染模板，也不合并选项，更不展开动态工具。
+        </p>
+        <p>
+          直到你调用 <code>.call()</code> 或 <code>.stream()</code> 时，<code>DefaultChatClientRequestSpec</code> 会把 <code>this</code> 交给 <code>DefaultChatClientUtils.toChatClientRequest(this)</code>，把“散装原料”一次性加工成标准化的 <strong><code>ChatClientRequest</code> 信封</strong>（包含 <code>Prompt</code> 和 <code>context</code>），交给后续的 Advisor 链使用。
+        </p>
+
+        <div class="code-header">
+          <span>DefaultChatClient.java — 仅有的两处调用点</span>
+          <span>L1288 - L1307</span>
+        </div>
+<pre><code><span class="code-line"><span class="ln">1288</span><span class="kw">public</span> <span class="ty">CallResponseSpec</span> <span class="fn">call</span>() {</span>
+<span class="code-line"><span class="ln">1290</span>    <span class="ty">BaseAdvisorChain</span> advisorChain = <span class="fn">buildAdvisorChain</span>();</span>
+<span class="code-line hl"><span class="ln">1291</span>    <span class="kw">return new</span> <span class="ty">DefaultCallResponseSpec</span>(</span>
+<span class="code-line hl"><span class="ln">1292</span>            <span class="ty">DefaultChatClientUtils</span>.<span class="fn">toChatClientRequest</span>(<span class="kw">this</span>),  <span class="cm">// &lt;-- 草稿本 -&gt; 标准请求信封</span></span>
+<span class="code-line"><span class="ln">1293</span>            advisorChain, <span class="kw">this</span>.observationRegistry, <span class="kw">this</span>.chatClientObservationConvention);</span>
+<span class="code-line"><span class="ln">1296</span>}</span>
+<span class="code-line"><span class="ln">1299</span><span class="kw">public</span> <span class="ty">StreamResponseSpec</span> <span class="fn">stream</span>() {</span>
+<span class="code-line"><span class="ln">1301</span>    <span class="ty">BaseAdvisorChain</span> advisorChain = <span class="fn">buildAdvisorChain</span>();</span>
+<span class="code-line hl"><span class="ln">1302</span>    <span class="kw">return new</span> <span class="ty">DefaultStreamResponseSpec</span>(</span>
+<span class="code-line hl"><span class="ln">1303</span>            <span class="ty">DefaultChatClientUtils</span>.<span class="fn">toChatClientRequest</span>(<span class="kw">this</span>),  <span class="cm">// &lt;-- 流式复用同一套转换逻辑</span></span>
+<span class="code-line"><span class="ln">1304</span>            advisorChain, <span class="kw">this</span>.observationRegistry, <span class="kw">this</span>.chatClientObservationConvention);</span>
+<span class="code-line"><span class="ln">1307</span>}</span></code></pre>
+
+        <div class="callout callout-info">
+          <strong class="title">为什么这里仍然没有调用大模型？</strong>
+          <code>call()</code> 只是把 <code>ChatClientRequest</code> 和 <code>advisorChain</code> 打包塞进了 <code>DefaultCallResponseSpec</code>。真正触发 Advisor 链与模型 HTTP 请求的，是后面你调的 <code>.content()</code> / <code>.chatResponse()</code> / <code>.entity(...)</code>（流式则是订阅 <code>Flux</code> 时）。之所以要分这一步，是因为 <code>.entity(MyBean.class)</code> 还需要在发请求前，往 <code>request.context()</code> 里追加 <code>OUTPUT_FORMAT</code> / JSON Schema！
+        </div>
+      </div>
+
+      <!-- Architecture Flow SVG -->
+      <div class="diagram-box">
+        <svg viewBox="0 0 980 250" width="980" height="250" xmlns="http://www.w3.org/2000/svg" font-family="Inter, PingFang SC, Microsoft YaHei, sans-serif">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+            </marker>
+            <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
+            </marker>
+          </defs>
+
+          <!-- Box 1: Builder -->
+          <rect x="14" y="45" width="165" height="150" rx="12" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+          <text x="96" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">ChatClient.Builder</text>
+          <text x="96" y="92" text-anchor="middle" font-size="11" fill="#475569">全局默认配置模板</text>
+          <text x="28" y="116" font-size="11" fill="#334155" font-family="monospace">• defaultSystem</text>
+          <text x="28" y="134" font-size="11" fill="#334155" font-family="monospace">• defaultOptions</text>
+          <text x="28" y="152" font-size="11" fill="#334155" font-family="monospace">• defaultTools</text>
+          <text x="28" y="170" font-size="11" fill="#334155" font-family="monospace">• defaultAdvisors</text>
+
+          <!-- Arrow 1 -->
+          <line x1="179" y1="120" x2="225" y2="120" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+          <text x="202" y="110" text-anchor="middle" font-size="10.5" fill="#475569" font-family="monospace">prompt()</text>
+          <text x="202" y="136" text-anchor="middle" font-size="10" fill="#64748b">复制快照</text>
+
+          <!-- Box 2: RequestSpec -->
+          <rect x="228" y="30" width="192" height="180" rx="12" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5"/>
+          <text x="324" y="55" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d4ed8">RequestSpec (this)</text>
+          <text x="324" y="73" text-anchor="middle" font-size="11" fill="#475569">单次请求“散装原料箱”</text>
+          <text x="242" y="96" font-size="11" fill="#1e293b" font-family="monospace">systemText + systemParams</text>
+          <text x="242" y="114" font-size="11" fill="#1e293b" font-family="monospace">messages (历史List)</text>
+          <text x="242" y="132" font-size="11" fill="#1e293b" font-family="monospace">userText + params + media</text>
+          <text x="242" y="150" font-size="11" fill="#1e293b" font-family="monospace">optionsCustomizer</text>
+          <text x="242" y="168" font-size="11" fill="#1e293b" font-family="monospace">toolCallbacks / Providers</text>
+          <text x="242" y="186" font-size="11" fill="#1e293b" font-family="monospace">toolContext / advisorParams</text>
+
+          <!-- Arrow 2 -->
+          <line x1="420" y1="120" x2="466" y2="120" stroke="#10b981" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+          <text x="443" y="109" text-anchor="middle" font-size="10.5" font-weight="700" fill="#059669" font-family="monospace">call()</text>
+
+          <!-- Box 3: toChatClientRequest (Highlighted Centerpiece) -->
+          <rect x="470" y="16" width="236" height="208" rx="14" fill="#ecfdf5" stroke="#10b981" stroke-width="2.5"/>
+          <text x="588" y="40" text-anchor="middle" font-size="13" font-weight="800" fill="#065f46">toChatClientRequest(this)</text>
+          <rect x="484" y="52" width="208" height="48" rx="8" fill="#ffffff" stroke="#a7f3d0"/>
+          <text x="494" y="70" font-size="11.5" font-weight="700" fill="#047857">① MESSAGES 流水线</text>
+          <text x="494" y="88" font-size="10.5" fill="#475569">渲染 System → 拼接历史 → 渲染 User</text>
+
+          <rect x="484" y="108" width="208" height="52" rx="8" fill="#ffffff" stroke="#a7f3d0"/>
+          <text x="494" y="126" font-size="11.5" font-weight="700" fill="#047857">② OPTIONS &amp; TOOLS 流水线</text>
+          <text x="494" y="144" font-size="10.5" fill="#475569">mutate → combineWith → 展开/校验工具</text>
+
+          <rect x="484" y="168" width="208" height="44" rx="8" fill="#ffffff" stroke="#a7f3d0"/>
+          <text x="494" y="186" font-size="11.5" font-weight="700" fill="#047857">③ REQUEST 封箱</text>
+          <text x="494" y="203" font-size="10.5" fill="#475569">Prompt + context(advisorParams)</text>
+
+          <!-- Arrow 3 -->
+          <line x1="706" y1="120" x2="752" y2="120" stroke="#10b981" stroke-width="2.5" marker-end="url(#arrow-green)"/>
+
+          <!-- Box 4: ChatClientRequest -->
+          <rect x="756" y="30" width="210" height="180" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+          <text x="861" y="55" text-anchor="middle" font-size="13" font-weight="700" fill="#5b21b6">ChatClientRequest</text>
+          <text x="861" y="72" text-anchor="middle" font-size="11" fill="#475569">标准不可变外框信封</text>
+
+          <rect x="770" y="84" width="182" height="56" rx="8" fill="#ffffff" stroke="#ddd6fe"/>
+          <text x="780" y="102" font-size="11.5" font-weight="700" fill="#6d28d9">prompt: Prompt</text>
+          <text x="780" y="118" font-size="10.5" fill="#334155">• instructions: List&lt;Message&gt;</text>
+          <text x="780" y="132" font-size="10.5" fill="#334155">• chatOptions: ChatOptions</text>
+
+          <rect x="770" y="148" width="182" height="48" rx="8" fill="#ffffff" stroke="#ddd6fe"/>
+          <text x="780" y="166" font-size="11.5" font-weight="700" fill="#b45309">context: Map</text>
+          <text x="780" y="183" font-size="10.5" fill="#334155">仅本地 Advisor 链流转使用</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="sec-io">
+      <div class="sec-header">
+        <div class="sec-num">02</div>
+        <h2>输入 <code>DefaultChatClientRequestSpec</code> 与输出全景对照</h2>
+        <span class="sec-sub">15 个输入字段 → 2 个输出部件</span>
+      </div>
+
+      <div class="card">
+        <p>
+          读不懂 <code>toChatClientRequest</code> 往往是因为不知道 <code>inputRequest</code>（即 <code>this</code>）里到底存了哪些字段、它们分别去向何方。下面这张总表帮你一次性理清：
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>所属阶段</th>
+                <th><code>inputRequest</code> 中的字段</th>
+                <th>来源方法（DSL / Builder）</th>
+                <th>转换去向（<code>ChatClientRequest</code> 内）</th>
+                <th>发给大模型？</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="tag tag-green">① 消息</span></td>
+                <td><code>systemText</code><br/><code>systemParams</code><br/><code>systemMetadata</code></td>
+                <td><code>defaultSystem(...)</code><br/><code>.system(...)</code></td>
+                <td>渲染后生成 <code>SystemMessage</code>，固定放进 <code>prompt.instructions[0]</code></td>
+                <td>文本发给模型<br/><small>(metadata 仅本地)</small></td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-green">① 消息</span></td>
+                <td><code>messages</code></td>
+                <td><code>.messages(...)</code><br/><code>prompt(Prompt)</code></td>
+                <td>原样 <code>addAll</code> 进 <code>prompt.instructions</code> 中间段（<strong>不渲染</strong>）</td>
+                <td>是</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-green">① 消息</span></td>
+                <td><code>userText</code><br/><code>userParams</code><br/><code>media</code> / <code>userMetadata</code></td>
+                <td><code>defaultUser(...)</code><br/><code>.user(...)</code></td>
+                <td>渲染后连同 <code>media</code> 生成 <code>UserMessage</code>，固定放进 <code>prompt.instructions</code> 末尾</td>
+                <td>文本+媒体发给模型<br/><small>(metadata 仅本地)</small></td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-green">① 消息</span></td>
+                <td><code>templateRenderer</code></td>
+                <td>默认 <code>StTemplateRenderer</code><br/>或 <code>.templateRenderer(...)</code></td>
+                <td>用于渲染 <code>systemText</code> 和 <code>userText</code> 的模板占位符</td>
+                <td>否（本地工具）</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-blue">② 选项</span></td>
+                <td><code>chatModel</code></td>
+                <td><code>ChatClient.builder(chatModel)</code></td>
+                <td>提取 <code>chatModel.getOptions().mutate()</code> 作为合并底座</td>
+                <td>产物进 <code>prompt.options</code></td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-blue">② 选项</span></td>
+                <td><code>optionsCustomizer</code></td>
+                <td><code>defaultOptions(...)</code><br/><code>.options(...)</code></td>
+                <td>通过 <code>builder.combineWith(...)</code> 覆盖/合并模型参数</td>
+                <td>是（进 <code>prompt.options</code>）</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-blue">② 工具</span></td>
+                <td><code>toolCallbacks</code><br/><code>toolCallbackProviders</code></td>
+                <td><code>defaultTools(...)</code><br/><code>.tools(...)</code> / <code>.toolCallbacks(...)</code></td>
+                <td>展开 Provider → 校验重名 → <strong>覆盖</strong> <code>tbuilder.toolCallbacks(...)</code></td>
+                <td>工具定义(Schema)发给模型</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-blue">② 工具</span></td>
+                <td><code>toolContext</code></td>
+                <td><code>defaultToolContext(...)</code><br/><code>.toolContext(...)</code></td>
+                <td><strong>合并</strong>进 <code>tbuilder.toolContext(...)</code>（<code>ToolCallingChatOptions</code> 内）</td>
+                <td><strong>否！</strong>仅本地工具执行时注入</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-purple">③ 封箱</span></td>
+                <td><code>advisorParams</code></td>
+                <td><code>defaultAdvisors(a -> a.param...)</code><br/><code>.advisors(a -> a.param...)</code></td>
+                <td>复制到 <code>ChatClientRequest.context()</code> 供 Advisor 链读写</td>
+                <td><strong>否！</strong>除非某个 Advisor 主动写入 Prompt</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-amber">不参与</span></td>
+                <td><code>advisors</code><br/><code>observationRegistry</code><br/><code>toolCallingAdvisorBuilder</code></td>
+                <td><code>.advisors(...)</code> 等</td>
+                <td>由旁边的 <code>buildAdvisorChain()</code> 和 <code>DefaultCallResponseSpec</code> 消费，本方法不碰它们</td>
+                <td>否</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3 -->
+    <section id="sec-four-maps">
+      <div class="sec-header">
+        <div class="sec-num">03</div>
+        <h2>最关键心智模型：四套 Map 严格隔离</h2>
+        <span class="sec-sub">永不自动互通</span>
+      </div>
+
+      <div class="card">
+        <p>
+          很多同学第一次看 <code>DefaultChatClientUtils</code> 会疑惑：“同样是传 key-value，为什么有 4 个不同的 Map？”记住下面这 4 张卡片，你对 Spring AI 参数体系的理解就能立刻清晰：
+        </p>
+        <div class="grid-4">
+          <div class="map-card" style="border-top: 4px solid var(--primary);">
+            <div class="map-title">1. systemParams</div>
+            <div class="map-dest">入口：<code>.system(s -> s.param(...))</code></div>
+            <div class="map-dest">作用：仅用来替换 <code>systemText</code> 里的 <code>{占位符}</code></div>
+            <div class="map-sent" style="color: var(--primary-dark);">结果：渲染进 SystemMessage 正文</div>
+          </div>
+
+          <div class="map-card" style="border-top: 4px solid var(--blue);">
+            <div class="map-title">2. userParams</div>
+            <div class="map-dest">入口：<code>.user(u -> u.param(...))</code></div>
+            <div class="map-dest">作用：仅用来替换 <code>userText</code> 里的 <code>{占位符}</code></div>
+            <div class="map-sent" style="color: var(--blue);">结果：渲染进 UserMessage 正文</div>
+          </div>
+
+          <div class="map-card" style="border-top: 4px solid var(--amber);">
+            <div class="map-title">3. toolContext</div>
+            <div class="map-dest">入口：<code>.toolContext(Map)</code></div>
+            <div class="map-dest">作用：本地调用 <code>@Tool</code> 时作为 <code>ToolContext</code> 注入（如 <code>tenantId</code>、鉴权 token）</div>
+            <div class="map-sent" style="color: var(--amber);">结果：藏在 Options 里，不发给大模型</div>
+          </div>
+
+          <div class="map-card" style="border-top: 4px solid var(--purple);">
+            <div class="map-title">4. advisorParams</div>
+            <div class="map-dest">入口：<code>.advisors(a -> a.param(...))</code></div>
+            <div class="map-dest">作用：给 Memory / RAG / 日志等 Advisor 传参（如 <code>conversation_id</code>）</div>
+            <div class="map-sent" style="color: var(--purple);">结果：进 Request.context()，不直接发给模型</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Stage 1 -->
+    <section id="sec-stage1">
+      <div class="sec-header">
+        <div class="sec-num">04</div>
+        <h2>阶段一：MESSAGES 消息组装（L62 – L110）</h2>
+        <span class="sec-sub">固定三段式顺序 + 按需模板渲染</span>
+      </div>
+
+      <div class="card">
+        <h3>核心规则：顺序永远固定，与你链式调用的先后无关</h3>
+        <p>
+          无论业务代码里是先写 <code>.user(...)</code> 再写 <code>.messages(...)</code> 还是反过来，<code>toChatClientRequest</code> 都会严格按以下三段顺序往 <code>processedMessages</code> 列表中追加：
+        </p>
+        <div class="grid-3">
+          <div class="callout callout-tip" style="margin:0;">
+            <strong class="title">① 首位：SystemMessage</strong>
+            来自 <code>systemText</code>。必须满足 <code>StringUtils.hasText</code> 才会生成；若 <code>systemParams</code> 非空才执行模板渲染；同时带上 <code>systemMetadata</code>。
+          </div>
+          <div class="callout callout-info" style="margin:0;">
+            <strong class="title">② 居中：messages(...)</strong>
+            来自 <code>inputRequest.getMessages()</code>（常用于传入历史对话或预构造的 <code>Message</code>）。直接 <code>addAll</code>，<strong>原样透传、不做模板渲染</strong>。
+          </div>
+          <div class="callout callout-warn" style="margin:0;">
+            <strong class="title">③ 末尾：UserMessage</strong>
+            来自 <code>userText</code>。必须满足 <code>StringUtils.hasText</code> 才会生成；若 <code>userParams</code> 非空才渲染；同时挂载 <code>media</code>（多模态）和 <code>userMetadata</code>。
+          </div>
+        </div>
+
+        <div class="code-header">
+          <span>DefaultChatClientUtils.java — 阶段一完整源码</span>
+          <span>L62 - L110</span>
+        </div>
+<pre><code><span class="code-line"><span class="ln">62</span><span class="ty">List</span>&lt;<span class="ty">Message</span>&gt; processedMessages = <span class="kw">new</span> <span class="ty">ArrayList</span>&lt;&gt;();</span>
+<span class="code-line"><span class="ln">71</span><span class="cm">// 1) System Text =&gt; 永远排在最前</span></span>
+<span class="code-line"><span class="ln">72</span><span class="ty">String</span> processedSystemText = inputRequest.<span class="fn">getSystemText</span>();</span>
+<span class="code-line hl"><span class="ln">73</span><span class="kw">if</span> (<span class="ty">StringUtils</span>.<span class="fn">hasText</span>(processedSystemText)) {                <span class="cm">// 门控1：无文本则整个System块跳过</span></span>
+<span class="code-line hl"><span class="ln">75</span>    <span class="kw">if</span> (!<span class="ty">CollectionUtils</span>.<span class="fn">isEmpty</span>(inputRequest.<span class="fn">getSystemParams</span>())) {  <span class="cm">// 门控2：有变量才调用渲染器</span></span>
+<span class="code-line"><span class="ln">76</span>        processedSystemText = <span class="ty">PromptTemplate</span>.<span class="fn">builder</span>()</span>
+<span class="code-line"><span class="ln">77</span>            .<span class="fn">template</span>(processedSystemText)</span>
+<span class="code-line"><span class="ln">78</span>            .<span class="fn">variables</span>(inputRequest.<span class="fn">getSystemParams</span>())</span>
+<span class="code-line"><span class="ln">79</span>            .<span class="fn">renderer</span>(inputRequest.<span class="fn">getTemplateRenderer</span>())</span>
+<span class="code-line"><span class="ln">80</span>            .<span class="fn">build</span>()</span>
+<span class="code-line"><span class="ln">81</span>            .<span class="fn">render</span>();</span>
+<span class="code-line"><span class="ln">82</span>    }</span>
+<span class="code-line"><span class="ln">83</span>    processedMessages.<span class="fn">add</span>(<span class="ty">SystemMessage</span>.<span class="fn">builder</span>()</span>
+<span class="code-line"><span class="ln">84</span>        .<span class="fn">text</span>(processedSystemText)</span>
+<span class="code-line"><span class="ln">85</span>        .<span class="fn">metadata</span>(inputRequest.<span class="fn">getSystemMetadata</span>())</span>
+<span class="code-line"><span class="ln">86</span>        .<span class="fn">build</span>());</span>
+<span class="code-line"><span class="ln">87</span>}</span>
+<span class="code-line"><span class="ln">89</span><span class="cm">// 2) Messages =&gt; 永远居中，原样追加不渲染</span></span>
+<span class="code-line"><span class="ln">90</span><span class="kw">if</span> (!<span class="ty">CollectionUtils</span>.<span class="fn">isEmpty</span>(inputRequest.<span class="fn">getMessages</span>())) {</span>
+<span class="code-line"><span class="ln">91</span>    processedMessages.<span class="fn">addAll</span>(inputRequest.<span class="fn">getMessages</span>());</span>
+<span class="code-line"><span class="ln">92</span>}</span>
+<span class="code-line"><span class="ln">94</span><span class="cm">// 3) User Text =&gt; 永远排在最后（带 media 多模态与 metadata）</span></span>
+<span class="code-line"><span class="ln">95</span><span class="ty">String</span> processedUserText = inputRequest.<span class="fn">getUserText</span>();</span>
+<span class="code-line hl"><span class="ln">96</span><span class="kw">if</span> (<span class="ty">StringUtils</span>.<span class="fn">hasText</span>(processedUserText)) {</span>
+<span class="code-line"><span class="ln">97</span>    <span class="kw">if</span> (!<span class="ty">CollectionUtils</span>.<span class="fn">isEmpty</span>(inputRequest.<span class="fn">getUserParams</span>())) {</span>
+<span class="code-line"><span class="ln">98</span>        processedUserText = <span class="ty">PromptTemplate</span>.<span class="fn">builder</span>()</span>
+<span class="code-line"><span class="ln">99</span>            .<span class="fn">template</span>(processedUserText)</span>
+<span class="code-line"><span class="ln">100</span>            .<span class="fn">variables</span>(inputRequest.<span class="fn">getUserParams</span>())</span>
+<span class="code-line"><span class="ln">101</span>            .<span class="fn">renderer</span>(inputRequest.<span class="fn">getTemplateRenderer</span>())</span>
+<span class="code-line"><span class="ln">102</span>            .<span class="fn">build</span>()</span>
+<span class="code-line"><span class="ln">103</span>            .<span class="fn">render</span>();</span>
+<span class="code-line"><span class="ln">104</span>    }</span>
+<span class="code-line"><span class="ln">105</span>    processedMessages.<span class="fn">add</span>(<span class="ty">UserMessage</span>.<span class="fn">builder</span>()</span>
+<span class="code-line"><span class="ln">106</span>        .<span class="fn">text</span>(processedUserText)</span>
+<span class="code-line hl-warn"><span class="ln">107</span>        .<span class="fn">media</span>(inputRequest.<span class="fn">getMedia</span>())       <span class="cm">// 注意：无 userText 时 media 也会被忽略！</span></span>
+<span class="code-line"><span class="ln">108</span>        .<span class="fn">metadata</span>(inputRequest.<span class="fn">getUserMetadata</span>())</span>
+<span class="code-line"><span class="ln">109</span>        .<span class="fn">build</span>());</span>
+<span class="code-line"><span class="ln">110</span>}</span></code></pre>
+
+        <h4>两个容易忽略的细节</h4>
+        <ul>
+          <li><strong>为什么要加 <code>!CollectionUtils.isEmpty(params)</code> 才调渲染器？</strong> 一是为了性能避免无意义解析；二是为了安全——如果用户的提问里自带 JSON 字符串（如 <code>请解析 {"code": 200}</code>），而你又没传任何 <code>userParams</code>，直接跳过 <code>StTemplateRenderer</code> 就不会误把 <code>{"code": 200}</code> 当作非法模板占位符而抛异常！</li>
+          <li><strong><code>Resource</code> 变量自动读文本：</strong>在 <code>PromptTemplate.render()</code> 内部（<code>PromptTemplate.java:124</code>），如果某个变量值是 Spring 的 <code>Resource</code>，它会自动把文件内容读成字符串再做替换，而不是拼接 <code>resource.toString()</code>。</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Section 5: Stage 2 -->
+    <section id="sec-stage2">
+      <div class="sec-header">
+        <div class="sec-num">05</div>
+        <h2>阶段二：OPTIONS 与工具装配（L116 – L143，核心难点）</h2>
+        <span class="sec-sub">多态 Builder 派生 + 覆盖 vs 合并的源码真相</span>
+      </div>
+
+      <div class="card">
+        <h3>为什么这一段最让人犯晕？</h3>
+        <p>
+          因为这里同时涉及<strong>三层配置来源</strong>（<code>ChatModel</code> 默认选项、<code>.options(...)</code> 定制器、<code>.tools()</code>/<code>.toolContext()</code> 快捷方法），以及<strong>多态 Builder 类型保留</strong>与<strong>工具列表覆盖 vs 上下文合并</strong>两种截然不同的语义。先看源码，再逐层解剖：
+        </p>
+
+        <div class="code-header">
+          <span>DefaultChatClientUtils.java — 阶段二完整源码</span>
+          <span>L118 - L143</span>
+        </div>
+<pre><code><span class="code-line hl"><span class="ln">118</span><span class="ty">ChatOptions.Builder</span>&lt;?&gt; builder = inputRequest.<span class="fn">getChatModel</span>().<span class="fn">getOptions</span>().<span class="fn">mutate</span>();</span>
+<span class="code-line"><span class="ln">119</span><span class="kw">if</span> (inputRequest.<span class="fn">getOptionsCustomizer</span>() != <span class="kw">null</span>) {</span>
+<span class="code-line hl"><span class="ln">120</span>    builder = builder.<span class="fn">combineWith</span>(inputRequest.<span class="fn">getOptionsCustomizer</span>());</span>
+<span class="code-line"><span class="ln">121</span>}</span>
+<span class="code-line"><span class="ln">123</span><span class="kw">if</span> (builder <span class="kw">instanceof</span> <span class="ty">ToolCallingChatOptions.Builder</span>&lt;?&gt; tbuilder) {</span>
+<span class="code-line"><span class="ln">126</span>    <span class="ty">List</span>&lt;<span class="ty">ToolCallback</span>&gt; toolCallbacks = <span class="kw">new</span> <span class="ty">ArrayList</span>&lt;&gt;(inputRequest.<span class="fn">getToolCallbacks</span>());</span>
+<span class="code-line"><span class="ln">127</span>    <span class="kw">for</span> (<span class="kw">var</span> provider : inputRequest.<span class="fn">getToolCallbackProviders</span>()) {</span>
+<span class="code-line"><span class="ln">128</span>        toolCallbacks.<span class="fn">addAll</span>(java.util.<span class="ty">List</span>.<span class="fn">of</span>(provider.<span class="fn">getToolCallbacks</span>()));</span>
+<span class="code-line"><span class="ln">129</span>    }</span>
+<span class="code-line"><span class="ln">131</span>    <span class="kw">if</span> (!toolCallbacks.<span class="fn">isEmpty</span>()) {</span>
+<span class="code-line"><span class="ln">132</span>        <span class="ty">ToolCallingChatOptions</span>.<span class="fn">validateToolCallbacks</span>(toolCallbacks);</span>
+<span class="code-line hl-warn"><span class="ln">133</span>        tbuilder.<span class="fn">toolCallbacks</span>(toolCallbacks);  <span class="cm">// ⚠️ 注意：传 List 是【直接覆盖】！</span></span>
+<span class="code-line"><span class="ln">134</span>    }</span>
+<span class="code-line"><span class="ln">136</span>    <span class="kw">if</span> (!inputRequest.<span class="fn">getToolContext</span>().<span class="fn">isEmpty</span>()) {</span>
+<span class="code-line hl"><span class="ln">138</span>        tbuilder.<span class="fn">toolContext</span>(inputRequest.<span class="fn">getToolContext</span>());  <span class="cm">// ✅ 注意：传 Map 是【增量合并 putAll】！</span></span>
+<span class="code-line"><span class="ln">139</span>    }</span>
+<span class="code-line"><span class="ln">141</span>}</span>
+<span class="code-line"><span class="ln">143</span><span class="ty">ChatOptions</span> processedChatOptions = builder.<span class="fn">build</span>();</span></code></pre>
+
+        <!-- Interactive Tabs for Deep Dive -->
+        <div class="tabs" data-tab-group="stage2">
+          <button class="tab-btn active" data-tab="s2-mutate">① 为什么先 mutate() 再 combineWith()</button>
+          <button class="tab-btn" data-tab="s2-provider">② 为什么 Provider 要延迟展开</button>
+          <button class="tab-btn" data-tab="s2-override">③ 高能对比：覆盖 vs 合并</button>
+        </div>
+
+        <div class="tab-panel active" id="s2-mutate">
+          <p>
+            假设你底层用的是 <code>OpenAiChatModel</code>，它默认的 <code>getOptions()</code> 是一个 <code>OpenAiChatOptions</code>（比如配了 <code>model="gpt-4o"</code>、<code>temperature=0.7</code>、<code>seed=42</code> 等 OpenAI 专有参数）。
+          </p>
+          <ul>
+            <li><strong>第 118 行 <code>.mutate()</code>：</strong>返回的是最具体的子类 Builder —— <code>OpenAiChatOptions.Builder</code>（它同时实现了 <code>ToolCallingChatOptions.Builder</code> 和 <code>StructuredOutputChatOptions.Builder</code>），并且已经预填了 <code>ChatModel</code> 的所有默认值。</li>
+            <li><strong>第 120 行 <code>builder.combineWith(optionsCustomizer)</code>：</strong>把用户在 <code>.options(...)</code> 中设置的<strong>非 null 字段</strong>合并到 <code>builder</code> 上，<code>null</code> 字段保持底层默认值不变。</li>
+            <li><strong>精妙之处：</strong>即使用户在请求里只传了厂商无关的通用 <code>ChatOptions.builder().temperature(0.2)</code>，由于调用的是 <code>builder.combineWith(other)</code>（以 <code>builder</code> 为主体），返回的<strong>依然是 <code>OpenAiChatOptions.Builder</code></strong>！既保留了 OpenAI 专有配置，又让第 123 行的 <code>instanceof ToolCallingChatOptions.Builder</code> 依然成立！</li>
+          </ul>
+          <div class="callout callout-tip">
+            <strong class="title">对应单元测试验证</strong>
+            见 <code>DefaultChatClientUtilsTests.whenToolCallbacksAndChatOptionsAreDefaultChatOptions()</code>（L299）：即使 <code>.options(ChatOptions.builder())</code> 传了普通通用 Builder，只要底层 <code>ChatModel.getOptions()</code> 是 <code>ToolCallingChatOptions</code>，最终产物依然是 <code>ToolCallingChatOptions</code> 且正常挂载了 <code>toolCallbacks</code>！
+          </div>
+        </div>
+
+        <div class="tab-panel" id="s2-provider">
+          <p>
+            回顾 <code>DefaultChatClientRequestSpec.tools(Object... toolObjects)</code>（<code>DefaultChatClient.java:1091-1139</code>），你会发现 Spring AI 对两种工具采取了不同的时机：
+          </p>
+          <div class="grid-2">
+            <div class="callout callout-info" style="margin:0;">
+              <strong class="title">普通 POJO（含 <code>@Tool</code> 方法）→ 注册时即刻扫描</strong>
+              调用 <code>.tools(orderService)</code> 时立刻通过 <code>ToolCallbacks.from(...)</code> 反射生成 <code>ToolCallback</code>，存入 <code>this.toolCallbacks</code>。
+            </div>
+            <div class="callout callout-tip" style="margin:0;">
+              <strong class="title"><code>ToolCallbackProvider</code> → 延迟到 <code>toChatClientRequest</code> 展开</strong>
+              例如 MCP（Model Context Protocol）客户端的 <code>SyncMcpToolCallbackProvider</code>，远端工具列表可能动态刷新。把 <code>provider.getToolCallbacks()</code> 推迟到<strong>每次请求构建时</strong>再展开，就能保证每次发给大模型的都是最新工具列表！
+            </div>
+          </div>
+          <p style="margin-top:12px;">
+            展开汇总完毕后，第 132 行立刻执行 <code>ToolCallingChatOptions.validateToolCallbacks(toolCallbacks)</code>：检查是否存在同名工具（<code>ToolUtils.getDuplicateToolNames</code>），若有重名直接抛出 <code>IllegalStateException</code>，<strong>本地快速失败</strong>，避免带着非法工具定义去请求大模型 API 报错。
+          </p>
+        </div>
+
+        <div class="tab-panel" id="s2-override">
+          <p>
+            这是源码里最容易看错的一对行为！同样是写入 <code>tbuilder</code>，<strong><code>toolCallbacks</code> 是“直接覆盖”，而 <code>toolContext</code> 是“增量合并”</strong>，原因全在 <code>DefaultToolCallingChatOptions.Builder</code> 的底层实现里：
+          </p>
+          <div class="grid-2">
+            <div>
+              <div class="code-header"><span>DefaultToolCallingChatOptions.java (L125-133)</span><span>覆盖！</span></div>
+<pre><code><span class="kw">public</span> B <span class="fn">toolCallbacks</span>(<span class="ty">List</span>&lt;<span class="ty">ToolCallback</span>&gt; list) {
+    <span class="kw">if</span> (list != <span class="kw">null</span>) {
+        <span class="cm">// 直接 new ArrayList 替换整个引用！</span>
+        <span class="kw">this</span>.toolCallbacks = <span class="kw">new</span> <span class="ty">ArrayList</span>&lt;&gt;(list);
+    } <span class="kw">else</span> {
+        <span class="kw">this</span>.toolCallbacks = <span class="kw">null</span>;
+    }
+    <span class="kw">return</span> <span class="fn">self</span>();
+}</code></pre>
+            </div>
+            <div>
+              <div class="code-header"><span>DefaultToolCallingChatOptions.java (L146-157)</span><span>合并！</span></div>
+<pre><code><span class="kw">public</span> B <span class="fn">toolContext</span>(<span class="ty">Map</span>&lt;<span class="ty">String</span>, <span class="ty">Object</span>&gt; ctx) {
+    <span class="kw">if</span> (ctx != <span class="kw">null</span>) {
+        <span class="kw">if</span> (<span class="kw">this</span>.toolContext == <span class="kw">null</span>) {
+            <span class="kw">this</span>.toolContext = <span class="kw">new</span> <span class="ty">HashMap</span>&lt;&gt;();
+        }
+        <span class="cm">// 在原有 Map 基础上 putAll，同名 key 覆盖！</span>
+        <span class="kw">this</span>.toolContext.<span class="fn">putAll</span>(ctx);
+    } ...
+}</code></pre>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>字段</th>
+                  <th><code>ChatModel.getOptions()</code> 有值</th>
+                  <th><code>.options(...)</code> 有值（<code>combineWith</code> 阶段）</th>
+                  <th><code>.tools(...)</code> / <code>.toolContext(...)</code> 有值（L133 / L138）</th>
+                  <th>最终结果</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>toolCallbacks</code></td>
+                  <td><code>[T0]</code></td>
+                  <td><code>[T1]</code> → combineWith 后变为 <code>[T0, T1]</code></td>
+                  <td><code>[T2]</code> → <code>tbuilder.toolCallbacks(List)</code></td>
+                  <td><span class="tag tag-red">仅剩 [T2]（T0、T1 被覆盖！）</span></td>
+                </tr>
+                <tr>
+                  <td><code>toolCallbacks</code></td>
+                  <td><code>[T0]</code></td>
+                  <td><code>[T1]</code> → combineWith 后变为 <code>[T0, T1]</code></td>
+                  <td>未调用 <code>.tools(...)</code>（列表为空，跳过 if）</td>
+                  <td><span class="tag tag-green">保留 [T0, T1]</span></td>
+                </tr>
+                <tr>
+                  <td><code>toolContext</code></td>
+                  <td><code>{a:1, b:1}</code></td>
+                  <td><code>{b:2, c:2}</code> → combineWith 后为 <code>{a:1, b:2, c:2}</code></td>
+                  <td><code>{c:3, d:3}</code> → <code>tbuilder.toolContext(Map)</code></td>
+                  <td><span class="tag tag-blue">{a:1, b:2, c:3, d:3}（三层合并！）</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 6: Stage 3 -->
+    <section id="sec-stage3">
+      <div class="sec-header">
+        <div class="sec-num">06</div>
+        <h2>阶段三：Prompt 与 ChatClientRequest 封箱（L150 – L154）</h2>
+        <span class="sec-sub">发往模型的 Prompt + 留在本地的 Context</span>
+      </div>
+
+      <div class="card">
+        <div class="code-header">
+          <span>DefaultChatClientUtils.java — 阶段三源码</span>
+          <span>L150 - L154</span>
+        </div>
+<pre><code><span class="code-line"><span class="ln">150</span><span class="ty">Builder</span> promptBuilder = <span class="ty">Prompt</span>.<span class="fn">builder</span>().<span class="fn">messages</span>(processedMessages).<span class="fn">chatOptions</span>(processedChatOptions);</span>
+<span class="code-line hl"><span class="ln">151</span><span class="kw">return</span> <span class="ty">ChatClientRequest</span>.<span class="fn">builder</span>()</span>
+<span class="code-line hl"><span class="ln">152</span>    .<span class="fn">prompt</span>(promptBuilder.<span class="fn">build</span>())</span>
+<span class="code-line hl"><span class="ln">153</span>    .<span class="fn">context</span>(<span class="kw">new</span> <span class="ty">ConcurrentHashMap</span>&lt;&gt;(inputRequest.<span class="fn">getAdvisorParams</span>()))</span>
+<span class="code-line hl"><span class="ln">154</span>    .<span class="fn">build</span>();</span></code></pre>
+
+        <div class="grid-2" style="margin-top:14px;">
+          <div class="callout callout-tip" style="margin:0;">
+            <strong class="title">包裹 A：<code>prompt</code>（发往模型的核心载荷）</strong>
+            由排好序且完成渲染的 <code>processedMessages</code> + 合并完毕的 <code>processedChatOptions</code> 组成。Advisor 链中的节点（如记忆、RAG）可以通过 <code>request.mutate().prompt(...)</code> 对它进行加工增强，最终由链尾的 <code>ChatModelCallAdvisor</code> 交给 <code>chatModel.call(prompt)</code>。
+          </div>
+          <div class="callout callout-info" style="margin:0;">
+            <strong class="title">包裹 B：<code>context</code>（链路本地状态板）</strong>
+            初始内容直接来自 <code>inputRequest.getAdvisorParams()</code>。比如 <code>chat_memory_conversation_id</code>、RAG 过滤表达式、后续 <code>entity()</code> 写入的 <code>OUTPUT_FORMAT</code> 都在这里流转。<strong>它不会直接发给大模型</strong>，只有被某个 Advisor 显式读出并写进 <code>Prompt</code> 的内容，才会进入模型请求。
+          </div>
+        </div>
+
+        <div class="callout callout-warn" style="margin-top:14px;">
+          <strong class="title">源码冷知识：为什么第 153 行要 <code>new ConcurrentHashMap&lt;&gt;(...)</code>？</strong>
+          一方面它为本次请求做了一份独立拷贝（防止后续修改反过来污染 <code>inputRequest.advisorParams</code>），同时借助 <code>ConcurrentHashMap</code> 拒绝 <code>null</code> key/value 的特性起到了防御校验作用。不过有趣的是，查看 <code>ChatClientRequest.java:67-82</code> 会发现，<code>ChatClientRequest.Builder</code> 内部维护的是一个 <code>HashMap</code>，调用 <code>.context(map)</code> 时会执行 <code>this.context.putAll(map)</code>，因此最终 <code>request.context()</code> 的运行时类型其实是 <code>HashMap</code>（而不是 <code>ConcurrentHashMap</code>）。
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 7: Full Interactive Example -->
+    <section id="sec-example">
+      <div class="sec-header">
+        <div class="sec-num">07</div>
+        <h2>完整实战案例：电商智能售后客服（交互式单步推演）</h2>
+        <span class="sec-sub">点击步骤实时查看内存变化</span>
+      </div>
+
+      <div class="card">
+        <h3>场景设定：三层配置叠加 + 全要素拉满</h3>
+        <p>
+          假设我们正在构建一个<strong>电商售后 AI 助手</strong>，它同时用到了：底层模型默认参数、<code>ChatClient.Builder</code> 全局默认模板、历史对话、多模态退货照片、自定义选项、静态 <code>@Tool</code> + 动态 MCP 工具、<code>toolContext</code>（租户鉴权信息）以及记忆 Advisor 参数。
+        </p>
+        <p>
+          <strong>故意设置的 3 个“考题”：</strong>
+          ① 代码里故意把 <code>.user(...)</code> 写在 <code>.messages(...)</code> 前面；
+          ② 底层 <code>ChatModel</code> 和 <code>.options(...)</code> 里本来有旧工具 <code>legacySearchTool</code>，请求里又传了 <code>.tools(...)</code>；
+          ③ 三层都传了 <code>toolContext</code>，且有重复 key <code>region</code>。
+        </p>
+
+        <div class="code-header">
+          <span>业务调用代码（准备进入 toChatClientRequest(this) 之前）</span>
+          <span>AfterSalesController.java</span>
+        </div>
+<pre><code><span class="cm">// 【第 1 层】ChatModel 底层自带的默认选项（如 application.yml 配置）</span>
+<span class="ty">OpenAiChatOptions</span> modelDefaults = <span class="ty">OpenAiChatOptions</span>.<span class="fn">builder</span>()
+    .<span class="fn">model</span>(<span class="st">"gpt-4o"</span>)
+    .<span class="fn">temperature</span>(<span class="nu">0.7</span>)
+    .<span class="fn">maxTokens</span>(<span class="nu">1024</span>)
+    .<span class="fn">toolCallbacks</span>(legacySearchTool)                 <span class="cm">// 旧工具</span>
+    .<span class="fn">toolContext</span>(<span class="ty">Map</span>.<span class="fn">of</span>(<span class="st">"region"</span>, <span class="st">"cn"</span>, <span class="st">"channel"</span>, <span class="st">"web"</span>))
+    .<span class="fn">build</span>();
+
+<span class="cm">// 【第 2 层】构建全局复用的 ChatClient（写入 defaultRequest 模板）</span>
+<span class="ty">ChatClient</span> chatClient = <span class="ty">ChatClient</span>.<span class="fn">builder</span>(openAiChatModel)
+    .<span class="fn">defaultSystem</span>(<span class="st">"你是{company}的{role}，请用简洁专业的中文回复。"</span>)
+    .<span class="fn">defaultToolContext</span>(<span class="ty">Map</span>.<span class="fn">of</span>(<span class="st">"env"</span>, <span class="st">"prod"</span>))
+    .<span class="fn">defaultAdvisors</span>(messageChatMemoryAdvisor)
+    .<span class="fn">build</span>();
+
+<span class="cm">// 【第 3 层】单次用户请求：收集所有原料到 DefaultChatClientRequestSpec (即 this)</span>
+<span class="ty">String</span> reply = chatClient.<span class="fn">prompt</span>()
+    .<span class="fn">system</span>(s -&gt; s                                    <span class="cm">// 不传 text，沿用 defaultSystem 模板！</span>
+        .<span class="fn">param</span>(<span class="st">"company"</span>, <span class="st">"星辰商城"</span>)
+        .<span class="fn">param</span>(<span class="st">"role"</span>, <span class="st">"售后专员"</span>)
+        .<span class="fn">metadata</span>(<span class="st">"promptVersion"</span>, <span class="st">"v2.3"</span>))
+    .<span class="fn">user</span>(u -&gt; u                                      <span class="cm">// 故意写在 messages(...) 前面！</span>
+        .<span class="fn">text</span>(<span class="st">"订单 {orderId} 收到时外包装破损，请帮我核实并办理退货。"</span>)
+        .<span class="fn">param</span>(<span class="st">"orderId"</span>, <span class="st">"ORD-20260901"</span>)
+        .<span class="fn">media</span>(damagedBoxPhoto))                      <span class="cm">// 附带破损照片</span>
+    .<span class="fn">messages</span>(                                        <span class="cm">// 历史对话（注意含 {orderId} 字样）</span>
+        <span class="kw">new</span> <span class="ty">UserMessage</span>(<span class="st">"你好，我想咨询 {orderId} 的售后政策"</span>),
+        <span class="kw">new</span> <span class="ty">AssistantMessage</span>(<span class="st">"您好！请问具体遇到什么问题？"</span>))
+    .<span class="fn">options</span>(<span class="ty">ToolCallingChatOptions</span>.<span class="fn">builder</span>()
+        .<span class="fn">temperature</span>(<span class="nu">0.2</span>)                             <span class="cm">// 仅改 temperature，model/maxTokens 为 null</span>
+        .<span class="fn">toolContext</span>(<span class="ty">Map</span>.<span class="fn">of</span>(<span class="st">"traceId"</span>, <span class="st">"req-001"</span>)))
+    .<span class="fn">tools</span>(orderQueryTool, mcpLogisticsProvider)      <span class="cm">// 静态工具 + 动态 MCP Provider(提供 queryLogistics)</span>
+    .<span class="fn">toolContext</span>(<span class="ty">Map</span>.<span class="fn">of</span>(<span class="st">"region"</span>, <span class="st">"us"</span>, <span class="st">"tenantId"</span>, <span class="st">"T-888"</span>))
+    .<span class="fn">advisors</span>(a -&gt; a.<span class="fn">param</span>(<span class="st">"chat_memory_conversation_id"</span>, <span class="st">"conv-9527"</span>))
+    .<span class="fn">call</span>()                                           <span class="cm">// &lt;&lt;&lt; 此刻触发 DefaultChatClientUtils.toChatClientRequest(this)！</span>
+    .<span class="fn">content</span>();</code></pre>
+      </div>
+
+      <!-- Interactive Stepper Widget -->
+      <div class="stepper-shell" id="stepper">
+        <div class="stepper-top">
+          <div class="stepper-pills" id="stepperPills"></div>
+          <div class="stepper-nav">
+            <button class="nav-btn" id="prevStep">← 上一步</button>
+            <button class="nav-btn" id="nextStep">下一步 →</button>
+          </div>
+        </div>
+        <div class="stepper-body">
+          <div class="stepper-code" id="stepperCode"></div>
+          <div class="stepper-state" id="stepperState"></div>
+        </div>
+      </div>
+
+      <!-- Final Result Summary -->
+      <div class="card" style="margin-top: 20px;">
+        <h3>最终产物全景：哪些发给大模型？哪些留在本地？</h3>
+        <div class="grid-2">
+          <div>
+            <h4 style="color: var(--primary-dark); margin-top:0;">📤 真正发往 OpenAI HTTP 请求体的内容（来自 <code>request.prompt()</code>）</h4>
+            <div class="snapshot-box">{
+  "model": "gpt-4o",              // 继承自 ChatModel 默认值
+  "temperature": 0.2,             // 被 .options(...) 覆盖
+  "max_tokens": 1024,             // 继承自 ChatModel 默认值
+  "messages": [
+    {
+      "role": "system",
+      "content": "你是星辰商城的售后专员，请用简洁专业的中文回复。"
+    },
+    {
+      "role": "user",
+      "content": "你好，我想咨询 {orderId} 的售后政策"   // 原样未渲染！
+    },
+    {
+      "role": "assistant",
+      "content": "您好！请问具体遇到什么问题？"
+    },
+    {
+      "role": "user",
+      "content": [
+        { "type": "text", "text": "订单 ORD-20260901 收到时外包装破损，请帮我核实并办理退货。" },
+        { "type": "image_url", "image_url": "&lt;damagedBoxPhoto&gt;" }
+      ]
+    }
+  ],
+  "tools": [
+    { "name": "orderQueryTool", "parameters": {...} },
+    { "name": "queryLogistics", "parameters": {...} }
+    // 注意：legacySearchTool 已被覆盖，不在列表中！
+  ]
+}</div>
+          </div>
+
+          <div>
+            <h4 style="color: var(--purple); margin-top:0;">🏠 留在 JVM 本地，绝不发给大模型的数据</h4>
+            <div class="snapshot-box">// 1. 留在 ChatClientRequest.context()（供 Advisor 链读写）
+request.context() = {
+  "chat_memory_conversation_id": "conv-9527"
+}
+// （若调用了 .entity(RefundResult.class)，随后还会写入
+//  "spring.ai.chat.client.output.format" 等键）
+
+// 2. 留在 ToolCallingChatOptions.toolContext（本地执行 @Tool 时注入）
+options.getToolContext() = {
+  "channel":  "web",      // 来自 ChatModel 默认
+  "traceId":  "req-001",  // 来自 .options(...)
+  "env":      "prod",     // 来自 Builder.defaultToolContext
+  "tenantId": "T-888",    // 来自请求 .toolContext(...)
+  "region":   "us"        // 请求级覆盖了 ChatModel 默认的 "cn"
+}
+
+// 3. 留在各条 Message 的 metadata 字段（仅本地观测/业务使用）
+SystemMessage.metadata = { "promptVersion": "v2.3" }
+UserMessage.metadata   = {}</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 8: Pitfalls -->
+    <section id="sec-pitfalls">
+      <div class="sec-header">
+        <div class="sec-num">08</div>
+        <h2>6 大高频踩坑与源码铁证</h2>
+        <span class="sec-sub">点击展开排错指南</span>
+      </div>
+
+      <details class="pitfall" open>
+        <summary><span class="tag tag-red">坑 1</span> 明明在 <code>.options(...)</code> 配了工具 A，又调了 <code>.tools(B)</code>，为什么 A 丢了？</summary>
+        <div class="pitfall-body">
+          <p>
+            因为 <code>DefaultChatClientUtils.java:133</code> 调用的是 <code>tbuilder.toolCallbacks(List&lt;ToolCallback&gt;)</code>，在 <code>DefaultToolCallingChatOptions.Builder:127</code> 里该重载直接执行 <code>this.toolCallbacks = new ArrayList&lt;&gt;(toolCallbacks)</code>，<strong>整体覆盖</strong>了之前在 <code>ChatModel.getOptions()</code> 或 <code>.options(...)</code> 里设置的工具回调列表。
+          </p>
+          <p><strong>正确姿势：</strong>统一通过 <code>defaultTools(...)</code> 和 <code>.tools(...)</code> 注册工具（它们会累加进同一个 <code>inputRequest.toolCallbacks</code> 列表，不会互相覆盖），不要混着一边放 <code>.options()</code> 一边放 <code>.tools()</code>。</p>
+        </div>
+      </details>
+
+      <details class="pitfall">
+        <summary><span class="tag tag-amber">坑 2</span> 只传了 <code>.user(u -> u.media(img))</code> 没有传 <code>text</code>，为什么图片没有发给模型？</summary>
+        <div class="pitfall-body">
+          <p>
+            看 L96：<code>if (StringUtils.hasText(processedUserText))</code>。只有当 <code>userText</code> 非空白字符串时，才会进入 <code>if</code> 分支去构造 <code>UserMessage</code> 并挂上 <code>.media(inputRequest.getMedia())</code>。如果 <code>userText</code> 为 <code>null</code> 或空串，<code>media</code> 和 <code>userMetadata</code> 会被安静忽略！
+          </p>
+          <p><strong>同样适用于 System：</strong>如果既没配 <code>defaultSystem</code> 也没给 <code>systemText</code>，只写 <code>.system(s -> s.param("a", 1).metadata("k", "v"))</code>，不会生成任何 <code>SystemMessage</code>。</p>
+        </div>
+      </details>
+
+      <details class="pitfall">
+        <summary><span class="tag tag-amber">坑 3</span> 文本里有 JSON 的花括号 <code>{"key":"val"}</code>，平时好好的，加了一个 <code>.param(...)</code> 就报模板解析异常？</summary>
+        <div class="pitfall-body">
+          <p>
+            看 L75 / L97：<strong>只有当 <code>params</code> 非空时，才会启动 <code>PromptTemplate</code> + <code>StTemplateRenderer</code></strong>。不传 <code>param</code> 时直接跳过渲染，花括号原样保留；一旦传了任意一个 <code>param</code>，整段文本都会交给 StringTemplate 解析，JSON 里的 <code>{</code> 就会撞上默认的 <code>{...}</code> 定界符！
+          </p>
+          <p><strong>正确姿势：</strong>把自定义定界符的渲染器传给 <code>.templateRenderer(StTemplateRenderer.builder().startDelimiterToken('&lt;').endDelimiterToken('&gt;').build())</code>，或者把 JSON 作为变量值传进去而不是写死在模板里。</p>
+        </div>
+      </details>
+
+      <details class="pitfall">
+        <summary><span class="tag tag-blue">坑 4</span> 在 <code>.system(s -> s.param("lang", "中文"))</code> 配了变量，<code>.user("请用 {lang} 翻译")</code> 为什么没替换？</summary>
+        <div class="pitfall-body">
+          <p>
+            <code>systemParams</code> 和 <code>userParams</code> 是两个完全独立的 <code>Map</code>（L78 读 <code>getSystemParams()</code>，L100 读 <code>getUserParams()</code>）。给 <code>system</code> 的变量绝不会泄漏或自动共享给 <code>user</code>。两边都要用同一个变量时，需要分别传入。
+          </p>
+        </div>
+      </details>
+
+      <details class="pitfall">
+        <summary><span class="tag tag-blue">坑 5</span> <code>.messages(new UserMessage("你好 {name}"))</code> 里的占位符为什么原样发给了模型？</summary>
+        <div class="pitfall-body">
+          <p>
+            看 L90-L92：<code>processedMessages.addAll(inputRequest.getMessages())</code>。<code>messages(...)</code> 接收的是已经构建完成的 <code>Message</code> 实例（通常是历史记录），框架假定它们已经是最终内容，<strong>绝不再走模板引擎</strong>——这也是防止历史对话里用户随便输入个 <code>{foo}</code> 导致模板崩溃或注入漏洞的重要保护！
+          </p>
+        </div>
+      </details>
+
+      <details class="pitfall">
+        <summary><span class="tag tag-purple">坑 6</span> 连续调用两次 <code>.options(builderA).options(builderB)</code>，会合并吗？</summary>
+        <div class="pitfall-body">
+          <p>
+            <strong>不会合并，会直接替换！</strong>查看 <code>DefaultChatClient.java:1074-1078</code>：<code>this.optionsCustomizer = customizer;</code> 是直接赋值覆盖。因此，如果在 <code>Builder.defaultOptions(optA)</code> 配了默认选项，又在单次请求中调用 <code>.options(optB)</code>，那么 <code>optA</code> 会被 <code>optB</code> 覆盖掉（但 <code>ChatModel.getOptions()</code> 依然会被保留，因为 L118-L120 总是以 <code>chatModel.getOptions().mutate()</code> 为底座再 <code>combineWith(optionsCustomizer)</code>）。
+          </p>
+        </div>
+      </details>
+    </section>
+
+    <!-- Section 9: Downstream -->
+    <section id="sec-next">
+      <div class="sec-header">
+        <div class="sec-num">09</div>
+        <h2>衔接下游：<code>toChatClientRequest</code> 返回之后发生了什么？</h2>
+        <span class="sec-sub">形成完整知识闭环</span>
+      </div>
+
+      <div class="card">
+        <p>理解了 <code>toChatClientRequest</code> 造出的 <code>ChatClientRequest</code>，再看它往下走的 4 步就会豁然开朗：</p>
+        <ol>
+          <li><strong>暂存进 <code>DefaultCallResponseSpec</code>（或 <code>DefaultStreamResponseSpec</code>）：</strong>此时依然没有任何网络调用。</li>
+          <li><strong>读取入口按需往 <code>request.context()</code> 写指令：</strong>例如调 <code>.entity(MyBean.class)</code> 时，<code>DefaultCallResponseSpec</code> 会把 <code>OUTPUT_FORMAT</code>（或原生模式的 <code>STRUCTURED_OUTPUT_SCHEMA</code>）写入 <code>this.request.context()</code>。</li>
+          <li><strong>进入 <code>DefaultAroundAdvisorChain</code> 依次增强：</strong>每个 Advisor（如 <code>MessageChatMemoryAdvisor</code>、<code>QuestionAnswerAdvisor</code>、<code>ToolCallingAdvisor</code>）从 <code>request.context()</code> 读出自己的参数，用 <code>request.mutate().prompt(...)</code> 加工出新版请求传给下一跳。</li>
+          <li><strong>到达终点 <code>ChatModelCallAdvisor</code>（<code>order = LOWEST_PRECEDENCE</code>）：</strong>按需把结构化输出格式附加到 Prompt / Options，然后执行 <code>this.chatModel.call(formattedRequest.prompt())</code>，正式发出模型请求！</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+(function() {
+  // ===== 1. Theme Toggle =====
+  const themeBtn = document.getElementById('themeToggle');
+  const root = document.documentElement;
+  const savedTheme = localStorage.getItem('spring-ai-doc-theme');
+  if (savedTheme === 'dark') {
+    root.setAttribute('data-theme', 'dark');
+    themeBtn.textContent = '☀️';
+  }
+  themeBtn.addEventListener('click', () => {
+    const isDark = root.getAttribute('data-theme') === 'dark';
+    if (isDark) {
+      root.removeAttribute('data-theme');
+      themeBtn.textContent = '🌙';
+      localStorage.setItem('spring-ai-doc-theme', 'light');
+    } else {
+      root.setAttribute('data-theme', 'dark');
+      themeBtn.textContent = '☀️';
+      localStorage.setItem('spring-ai-doc-theme', 'dark');
+    }
+  });
+
+  // ===== 2. TOC Search & ScrollSpy =====
+  const searchInput = document.getElementById('tocSearch');
+  const tocLinks = Array.from(document.querySelectorAll('#tocNav a'));
+  searchInput.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    tocLinks.forEach(a => {
+      a.style.display = a.textContent.toLowerCase().includes(q) ? 'flex' : 'none';
+    });
+  });
+
+  const sections = tocLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        const id = '#' + entry.target.id;
+        tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === id));
+      }
+    });
+  }, { rootMargin: '-18% 0px -70% 0px' });
+  sections.forEach(s => observer.observe(s));
+
+  // ===== 3. Tabs =====
+  document.querySelectorAll('.tabs').forEach(tabBar => {
+    const buttons = tabBar.querySelectorAll('.tab-btn');
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const targetId = btn.dataset.tab;
+        buttons.forEach(b => b.classList.toggle('active', b === btn));
+        buttons.forEach(b => {
+          const panel = document.getElementById(b.dataset.tab);
+          if (panel) panel.classList.toggle('active', b.dataset.tab === targetId);
+        });
+      });
+    });
+  });
+
+  // ===== 4. Interactive Stepper Data =====
+  const sourceLines = [
+    { ln: 55, text: 'static ChatClientRequest toChatClientRequest(DefaultChatClientRequestSpec inputRequest) {' },
+    { ln: 62, text: '    List<Message> processedMessages = new ArrayList<>();' },
+    { ln: 72, text: '    String processedSystemText = inputRequest.getSystemText();' },
+    { ln: 73, text: '    if (StringUtils.hasText(processedSystemText)) {' },
+    { ln: 75, text: '        if (!CollectionUtils.isEmpty(inputRequest.getSystemParams())) {' },
+    { ln: 76, text: '            processedSystemText = PromptTemplate.builder()...render();' },
+    { ln: 82, text: '        }' },
+    { ln: 83, text: '        processedMessages.add(SystemMessage.builder()' },
+    { ln: 84, text: '            .text(processedSystemText).metadata(inputRequest.getSystemMetadata()).build());' },
+    { ln: 87, text: '    }' },
+    { ln: 90, text: '    if (!CollectionUtils.isEmpty(inputRequest.getMessages())) {' },
+    { ln: 91, text: '        processedMessages.addAll(inputRequest.getMessages());' },
+    { ln: 92, text: '    }' },
+    { ln: 95, text: '    String processedUserText = inputRequest.getUserText();' },
+    { ln: 96, text: '    if (StringUtils.hasText(processedUserText)) {' },
+    { ln: 97, text: '        if (!CollectionUtils.isEmpty(inputRequest.getUserParams())) {' },
+    { ln: 98, text: '            processedUserText = PromptTemplate.builder()...render();' },
+    { ln: 104, text: '        }' },
+    { ln: 105, text: '        processedMessages.add(UserMessage.builder()' },
+    { ln: 106, text: '            .text(processedUserText).media(getMedia()).metadata(getUserMetadata()).build());' },
+    { ln: 110, text: '    }' },
+    { ln: 118, text: '    ChatOptions.Builder<?> builder = inputRequest.getChatModel().getOptions().mutate();' },
+    { ln: 119, text: '    if (inputRequest.getOptionsCustomizer() != null) {' },
+    { ln: 120, text: '        builder = builder.combineWith(inputRequest.getOptionsCustomizer());' },
+    { ln: 121, text: '    }' },
+    { ln: 123, text: '    if (builder instanceof ToolCallingChatOptions.Builder<?> tbuilder) {' },
+    { ln: 126, text: '        List<ToolCallback> toolCallbacks = new ArrayList<>(inputRequest.getToolCallbacks());' },
+    { ln: 127, text: '        for (var provider : inputRequest.getToolCallbackProviders()) {' },
+    { ln: 128, text: '            toolCallbacks.addAll(List.of(provider.getToolCallbacks()));' },
+    { ln: 129, text: '        }' },
+    { ln: 131, text: '        if (!toolCallbacks.isEmpty()) {' },
+    { ln: 132, text: '            ToolCallingChatOptions.validateToolCallbacks(toolCallbacks);' },
+    { ln: 133, text: '            tbuilder.toolCallbacks(toolCallbacks);' },
+    { ln: 134, text: '        }' },
+    { ln: 136, text: '        if (!inputRequest.getToolContext().isEmpty()) {' },
+    { ln: 138, text: '            tbuilder.toolContext(inputRequest.getToolContext());' },
+    { ln: 139, text: '        }' },
+    { ln: 141, text: '    }' },
+    { ln: 143, text: '    ChatOptions processedChatOptions = builder.build();' },
+    { ln: 150, text: '    Builder promptBuilder = Prompt.builder().messages(processedMessages).chatOptions(processedChatOptions);' },
+    { ln: 151, text: '    return ChatClientRequest.builder().prompt(promptBuilder.build())' },
+    { ln: 153, text: '        .context(new ConcurrentHashMap<>(inputRequest.getAdvisorParams())).build();' },
+    { ln: 155, text: '}' }
+  ];
+
+  const steps = [
+    {
+      pill: '0. 初始入参',
+      title: 'Step 0：进入方法时的 inputRequest (this) 快照',
+      badge: '入口',
+      badgeClass: 'tag-blue',
+      hl: [55, 62],
+      desc: '此时 Builder 的默认值与单次请求的链式调用已经全部汇集到 inputRequest（草稿本）里，尚未做任何模板渲染或选项合并。',
+      label: 'inputRequest (DefaultChatClientRequestSpec) 当前内容',
+      snapshot:
+`systemText            = "你是{company}的{role}，请用简洁专业的中文回复。"
+systemParams          = { company="星辰商城", role="售后专员" }
+systemMetadata        = { promptVersion="v2.3" }
+messages              = [ UserMessage("你好，我想咨询 {orderId} 的售后政策"),
+                          AssistantMessage("您好！请问具体遇到什么问题？") ]
+userText              = "订单 {orderId} 收到时外包装破损，请帮我核实并办理退货。"
+userParams            = { orderId="ORD-20260901" }
+media                 = [ damagedBoxPhoto ]
+optionsCustomizer     = ToolCallingChatOptions.Builder(temperature=0.2, toolContext={traceId="req-001"})
+toolCallbacks         = [ orderQueryTool ]
+toolCallbackProviders = [ mcpLogisticsProvider ]
+toolContext           = { env="prod", region="us", tenantId="T-888" }  // Builder + 请求已合并
+advisorParams         = { chat_memory_conversation_id="conv-9527" }`
+    },
+    {
+      pill: '1. System渲染',
+      title: 'Step 1：渲染 SystemMessage 并放到列表第 0 位',
+      badge: '阶段一',
+      badgeClass: 'tag-green',
+      hl: [72, 73, 75, 76, 82, 83, 84, 87],
+      desc: 'systemText 非空且 systemParams 非空 → 调用默认 StTemplateRenderer 替换 {company} 和 {role} → 构造 SystemMessage（附带 metadata）放进 processedMessages 首位。',
+      label: 'processedMessages（当前大小：1）',
+      snapshot:
+`[
+  <span class="diff-add">[0] SystemMessage {
+        text: "你是星辰商城的售后专员，请用简洁专业的中文回复。",
+        metadata: { promptVersion="v2.3" }
+      }</span>
+]`
+    },
+    {
+      pill: '2. 历史消息',
+      title: 'Step 2：原样追加 messages(...) 到中间段（绝不渲染）',
+      badge: '阶段一',
+      badgeClass: 'tag-green',
+      hl: [90, 91, 92],
+      desc: '直接 addAll 历史消息。注意第 [1] 条里的 "{orderId}" 保持原样，完全不会被 userParams 渲染！而且虽然业务代码把 .messages() 写在 .user() 后面，这里依然排在 UserMessage 前面。',
+      label: 'processedMessages（当前大小：3）',
+      snapshot:
+`[
+  [0] SystemMessage("你是星辰商城的售后专员，请用简洁专业的中文回复。"),
+  <span class="diff-add">[1] UserMessage("你好，我想咨询 {orderId} 的售后政策")   // 原样未渲染！</span>
+  <span class="diff-add">[2] AssistantMessage("您好！请问具体遇到什么问题？")</span>
+]`
+    },
+    {
+      pill: '3. User渲染',
+      title: 'Step 3：渲染 UserMessage + 挂载图片，追加到末尾',
+      badge: '阶段一',
+      badgeClass: 'tag-green',
+      hl: [95, 96, 97, 98, 104, 105, 106, 110],
+      desc: 'userText 非空且 userParams 非空 → 渲染 {orderId} → 连同 damagedBoxPhoto 一起构建 UserMessage 放进列表最后一位。消息流水线完工！',
+      label: 'processedMessages（最终大小：4，顺序彻底锁定）',
+      snapshot:
+`[
+  [0] SystemMessage("你是星辰商城的售后专员，请用简洁专业的中文回复。"),
+  [1] UserMessage("你好，我想咨询 {orderId} 的售后政策"),
+  [2] AssistantMessage("您好！请问具体遇到什么问题？"),
+  <span class="diff-add">[3] UserMessage {
+        text: "订单 ORD-20260901 收到时外包装破损，请帮我核实并办理退货。",
+        media: [ damagedBoxPhoto ],
+        metadata: {}
+      }</span>
+]`
+    },
+    {
+      pill: '4. Options合并',
+      title: 'Step 4：mutate() 派生具体 Builder + combineWith() 合并非空字段',
+      badge: '阶段二',
+      badgeClass: 'tag-blue',
+      hl: [118, 119, 120, 121],
+      desc: '先从 openAiChatModel.getOptions().mutate() 拿到 OpenAiChatOptions.Builder 底座，再把 optionsCustomizer 里非 null 的 temperature(0.2) 和 toolContext({traceId}) 合并进来；model 和 maxTokens 保留底座值。',
+      label: 'builder (运行时类型: OpenAiChatOptions.Builder)',
+      snapshot:
+`model         = "gpt-4o"            // 保留底座默认值
+temperature   = <span class="diff-del">0.7</span> -> <span class="diff-mod">0.2</span>          // optionsCustomizer 非 null 覆盖
+maxTokens     = 1024                // 保留底座默认值
+toolCallbacks = [ legacySearchTool ] // 暂保留底座中的旧工具
+toolContext   = {
+  region:  "cn",                    // 底座
+  channel: "web",                   // 底座
+  <span class="diff-add">traceId: "req-001"</span>                // combineWith 合并进来
+}`
+    },
+    {
+      pill: '5. 工具展开与覆盖',
+      title: 'Step 5：展开 MCP Provider + 校验重名 + 覆盖 toolCallbacks',
+      badge: '阶段二·高能',
+      badgeClass: 'tag-amber',
+      hl: [123, 126, 127, 128, 129, 131, 132, 133, 134],
+      desc: 'OpenAiChatOptions.Builder 满足 instanceof ToolCallingChatOptions.Builder。先汇总静态 orderQueryTool 并现场调用 mcpLogisticsProvider.getToolCallbacks() 拿到 queryLogistics，校验无重名后，调用 List 重载【覆盖】原有 toolCallbacks！',
+      label: 'builder.toolCallbacks 变化（注意旧工具被替换！）',
+      snapshot:
+`toolCallbacks:
+  <span class="diff-del">[ legacySearchTool ]</span>   <-- 被 tbuilder.toolCallbacks(List) 覆盖移除！
+  <span class="diff-add">[ orderQueryTool, queryLogistics ]</span>   <-- 静态工具 + 动态展开的 MCP 工具
+
+校验结果：ToolCallingChatOptions.validateToolCallbacks(...) 通过（无重名）`
+    },
+    {
+      pill: '6. ToolContext合并',
+      title: 'Step 6：合并 toolContext + build() 冻结 Options',
+      badge: '阶段二',
+      badgeClass: 'tag-blue',
+      hl: [136, 138, 139, 141, 143],
+      desc: '调用 tbuilder.toolContext(Map) 执行 putAll 增量合并：保留底座的 channel 和 options 的 traceId，新增 env/tenantId，并把同名 key region 从 "cn" 更新为 "us"。最后 builder.build() 产出不可变 OpenAiChatOptions。',
+      label: 'processedChatOptions (OpenAiChatOptions 最终冻结快照)',
+      snapshot:
+`model         = "gpt-4o"
+temperature   = 0.2
+maxTokens     = 1024
+toolCallbacks = [ orderQueryTool, queryLogistics ]
+toolContext   = {
+  channel:  "web",               // 保留自 ChatModel 默认
+  traceId:  "req-001",           // 保留自 .options(...)
+  <span class="diff-add">env:      "prod",</span>              // 合并自 Builder.defaultToolContext
+  <span class="diff-add">tenantId: "T-888",</span>             // 合并自请求 .toolContext(...)
+  region:   <span class="diff-del">"cn"</span> -> <span class="diff-mod">"us"</span>          // 同名 key 被请求级覆盖
+}`
+    },
+    {
+      pill: '7. 最终封箱',
+      title: 'Step 7：组装 Prompt 与 context，返回 ChatClientRequest 信封',
+      badge: '阶段三·完成',
+      badgeClass: 'tag-purple',
+      hl: [150, 151, 153, 155],
+      desc: '把 processedMessages 和 processedChatOptions 装进 Prompt，把 advisorParams 复制进 context，封装成 ChatClientRequest 返回给 DefaultCallResponseSpec。全程零网络 I/O！',
+      label: '返回值：ChatClientRequest(prompt, context)',
+      snapshot:
+`ChatClientRequest {
+  prompt: Prompt {
+    instructions: [
+      SystemMessage("你是星辰商城的售后专员，请用简洁专业的中文回复。"),
+      UserMessage("你好，我想咨询 {orderId} 的售后政策"),
+      AssistantMessage("您好！请问具体遇到什么问题？"),
+      UserMessage("订单 ORD-20260901 收到时外包装破损，请帮我核实并办理退货。", media=[damagedBoxPhoto])
+    ],
+    chatOptions: OpenAiChatOptions(
+      model="gpt-4o", temperature=0.2, maxTokens=1024,
+      toolCallbacks=[orderQueryTool, queryLogistics],
+      toolContext={channel="web", traceId="req-001", env="prod", tenantId="T-888", region="us"}
+    )
+  },
+  <span class="diff-add">context: {
+    "chat_memory_conversation_id": "conv-9527"
+  }</span>
+}`
+    }
+  ];
+
+  let currentStep = 0;
+  const pillsEl = document.getElementById('stepperPills');
+  const codeEl = document.getElementById('stepperCode');
+  const stateEl = document.getElementById('stepperState');
+  const prevBtn = document.getElementById('prevStep');
+  const nextBtn = document.getElementById('nextStep');
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function renderStepper() {
+    const step = steps[currentStep];
+    // Pills
+    pillsEl.innerHTML = steps.map((s, idx) =>
+      `<button class="step-pill ${idx === currentStep ? 'active' : ''}" data-idx="${idx}">${s.pill}</button>`
+    ).join('');
+    pillsEl.querySelectorAll('.step-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentStep = Number(btn.dataset.idx);
+        renderStepper();
+      });
+    });
+
+    // Buttons
+    prevBtn.disabled = currentStep === 0;
+    nextBtn.disabled = currentStep === steps.length - 1;
+
+    // Code lines
+    const hlSet = new Set(step.hl);
+    codeEl.innerHTML = sourceLines.map(line => {
+      const isHl = hlSet.has(line.ln);
+      const cls = isHl ? (currentStep === 5 && line.ln === 133 ? 'code-line hl-warn' : 'code-line hl') : 'code-line';
+      return `<span class="${cls}"><span class="ln">${line.ln}</span>${escapeHtml(line.text)}</span>`;
+    }).join('');
+
+    // Auto-scroll highlighted line into view inside code pane
+    const firstHl = codeEl.querySelector('.hl, .hl-warn');
+    if (firstHl) {
+      codeEl.scrollTop = Math.max(0, firstHl.offsetTop - codeEl.offsetTop - 90);
+    }
+
+    // State panel
+    stateEl.innerHTML = `
+      <div class="state-title">
+        <span class="tag ${step.badgeClass}">${step.badge}</span>
+        <span>${step.title}</span>
+      </div>
+      <p class="state-desc">${step.desc}</p>
+      <div>
+        <div class="snapshot-label">${step.label}</div>
+        <div class="snapshot-box">${step.snapshot}</div>
+      </div>
+    `;
+  }
+
+  prevBtn.addEventListener('click', () => {
+    if (currentStep > 0) { currentStep--; renderStepper(); }
+  });
+  nextBtn.addEventListener('click', () => {
+    if (currentStep < steps.length - 1) { currentStep++; renderStepper(); }
+  });
+
+  renderStepper();
+})();
+</script>
+</body>
+</html>

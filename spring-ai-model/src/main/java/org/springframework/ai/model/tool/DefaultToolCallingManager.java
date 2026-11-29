@@ -393,8 +393,11 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 
 		private ObservationRegistry observationRegistry = DEFAULT_OBSERVATION_REGISTRY;
 
+		// 名称解析器ToolCallbackResolver默认创建，收集静态工具Bean（排除 MCP），默认值是一个空列表
+		// 调用ToolCallbackResolver的resolve方法传入工具名称直接返回对应的ToolCallback
 		private ToolCallbackResolver toolCallbackResolver = DEFAULT_TOOL_CALLBACK_RESOLVER;
 
+		// 异常处理器ToolExecutionExceptionProcessor决定工具抛异常时“重抛”还是“转文本喂给模型”
 		private ToolExecutionExceptionProcessor toolExecutionExceptionProcessor = DEFAULT_TOOL_EXECUTION_EXCEPTION_PROCESSOR;
 
 		private int defaultMaxCallsPerTool = DEFAULT_MAX_CALLS_PER_TOOL;
@@ -408,6 +411,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 
 		private ToolCallLimitBehavior onLimitExceeded = ToolCallLimitBehavior.THROW;
 
+		// 默认值为false
 		private boolean resolutionFallbackEnabled = DEFAULT_RESOLUTION_FALLBACK_ENABLED;
 
 		private Builder() {
@@ -419,12 +423,14 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 		}
 
 		public Builder toolCallbackResolver(ToolCallbackResolver toolCallbackResolver) {
+			// 名称解析器ToolCallbackResolver默认创建，收集静态工具Bean（排除 MCP），调用ToolCallbackResolver的resolve方法传入工具名称直接返回对应的ToolCallback
 			this.toolCallbackResolver = toolCallbackResolver;
 			return this;
 		}
 
 		public Builder toolExecutionExceptionProcessor(
 				ToolExecutionExceptionProcessor toolExecutionExceptionProcessor) {
+			// 异常处理器ToolExecutionExceptionProcessor决定工具抛异常时“重抛”还是“转文本喂给模型”
 			this.toolExecutionExceptionProcessor = toolExecutionExceptionProcessor;
 			return this;
 		}

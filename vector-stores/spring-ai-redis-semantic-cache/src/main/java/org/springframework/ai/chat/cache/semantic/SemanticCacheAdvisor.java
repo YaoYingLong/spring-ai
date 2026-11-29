@@ -55,6 +55,8 @@ import org.springframework.util.Assert;
  *
  * @author Brian Sam-Bodden
  * @author Soby Chacko
+ *
+ * 条件短路拦截型
  */
 public class SemanticCacheAdvisor implements BaseChatMemoryAdvisor {
 

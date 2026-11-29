@@ -122,18 +122,22 @@ public class ChatClientAutoConfiguration {
 	}
 
 	@Bean
+	// 注意每次注入点拿到独立新实例，避免不同业务 Service 修改 defaultSystem/defaultAdvisors 互相污染
 	@Scope("prototype")
 	@ConditionalOnMissingBean
 	ChatClient.Builder chatClientBuilder(ChatClientBuilderProperties properties,
 										 ChatClientBuilderConfigurer chatClientBuilderConfigurer,
 										 ChatModel chatModel,
 										 ObjectProvider<ObservationRegistry> observationRegistry,
+										 // 可观测相关的
 										 ObjectProvider<ChatClientObservationConvention> chatClientObservationConvention,
 										 ObjectProvider<AdvisorObservationConvention> advisorObservationConvention,
+										 // 默认是通过toolCallingAdvisorBuilder构建
 										 ObjectProvider<ToolCallingAdvisor.Builder<?>> toolCallingAdvisorBuilder) {
 		// prototype让容器每次提供新的ChatClient.Builder，注入已选定的ChatModel及可选的观测和工具配置。
+		// 这里通过ChatClient.builder方法返回的是new DefaultChatClientBuilder
 		ChatClient.Builder builder = ChatClient.builder(
-				// 使用容器已选定的ChatModel，它可由模型自动配置或应用提供。
+				// 使用容器已选定的ChatModel，它可由模型自动配置或应用提供。如
 				chatModel,
 				observationRegistry.getIfUnique(() -> ObservationRegistry.NOOP),
 				// 客户端Convention用于整次ChatClient请求的观测。

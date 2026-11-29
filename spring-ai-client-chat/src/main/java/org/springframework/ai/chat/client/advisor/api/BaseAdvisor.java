@@ -45,11 +45,19 @@ import org.springframework.util.Assert;
  *
  * @author Thomas Vitale
  * @since 1.0.0
+ *
+ *
+ * BaseAdvisor模板前后增强型，代表类有QuestionAnswerAdvisor、RetrievalAugmentationAdvisor、MessageChatMemoryAdvisor、VectorStoreChatMemoryAdvisor
+ * 特点：只关注请求改写与响应增强，不改变链的推进次数；异常会直接跳过after()
+ *
  */
 public interface BaseAdvisor extends CallAdvisor, StreamAdvisor {
 
 	Scheduler DEFAULT_SCHEDULER = Schedulers.boundedElastic();
 
+	/**
+	 * MessageChatMemoryAdvisor是实现了BaseChatMemoryAdvisor，BaseChatMemoryAdvisor是集成自当前接口
+	 */
 	@Override
 	default ChatClientResponse adviseCall(ChatClientRequest chatClientRequest, CallAdvisorChain callAdvisorChain) {
 		Assert.notNull(chatClientRequest, "chatClientRequest cannot be null");

@@ -87,20 +87,21 @@ public final class MessageChatMemoryAdvisor implements BaseChatMemoryAdvisor {
 		String conversationId = getConversationId(chatClientRequest.context());
 
 		// 1. Retrieve the chat memory for the current conversation.
+		// 调用 chatMemory.get(conversationId) 拉取历史消息列表（保留完整 USER/ASSISTANT/TOOL 角色）
 		List<Message> memoryMessages = this.chatMemory.get(conversationId);
 
 		// 2. Advise the request messages list.
 		List<Message> promptMessages = chatClientRequest.prompt().getInstructions();
 		List<Message> processedMessages = new ArrayList<>();
-		// 工具循环可能已经携带完整历史；发现历史是 Prompt 中的连续子序列时不再重复前置。
-		// 比较的是 Message.equals 和消息顺序，不是只按文本去重，也不会消除零散重复消息。
+		// 工具循环可能已经携带完整历史；发现历史是Prompt中的连续子序列时不再重复前置。比较的是Message.equals和消息顺序，不是只按文本去重，也不会消除零散重复消息。
+		// 检查历史消息是否已作为连续子序列出现在当前Prompt中（避免嵌在工具循环里时重复拼接），未出现则前置memoryMessages。
 		if (!isMemoryAlreadyInPrompt(promptMessages, memoryMessages)) {
 			processedMessages.addAll(memoryMessages);
 		}
 		processedMessages.addAll(promptMessages);
 
 		// 2.1. Ensure system message, if present, appears first in the list.
-		// 只移动遇到的第一条系统消息；系统指令的替换和保留策略仍由 ChatMemory 实现负责。
+		// 遍历找到第一条SystemMessage移到索引0,只移动遇到的第一条系统消息；系统指令的替换和保留策略仍由ChatMemory实现负责。
 		for (int i = 0; i < processedMessages.size(); i++) {
 			if (processedMessages.get(i) instanceof SystemMessage) {
 				Message systemMessage = processedMessages.remove(i);
@@ -115,8 +116,7 @@ public final class MessageChatMemoryAdvisor implements BaseChatMemoryAdvisor {
 			.build();
 
 		// 4. Add the new user message to the conversation memory.
-		// 取最后一个 USER 或 TOOL response，而不是把增强后的整份 Prompt 再写回。
-		// 嵌在工具循环内时，这里写入上一轮工具结果；普通调用则写入最新用户消息。
+		// 取最后一个USER或TOOL response，而不是把增强后的整份Prompt再写回。嵌在工具循环内时，这里写入上一轮工具结果；普通调用则写入最新用户消息。
 		// 写入发生在模型调用前，后续调用异常不会自动撤销这条输入。
 		Message userMessage = processedChatClientRequest.prompt().getLastUserOrToolResponseMessage();
 		this.chatMemory.add(conversationId, userMessage);
@@ -126,9 +126,11 @@ public final class MessageChatMemoryAdvisor implements BaseChatMemoryAdvisor {
 
 	private static boolean isMemoryAlreadyInPrompt(List<Message> promptMessages, List<Message> memoryMessages) {
 		if (memoryMessages.isEmpty()) {
+			// 如果存储的历史为空，说明也是包含了不用再将memoryMessages添加对话历史了
 			return true;
 		}
 		if (promptMessages.size() < memoryMessages.size()) {
+			// 如果输入的小于记忆的说明明显没有包含需要添加
 			return false;
 		}
 		for (int offset = 0; offset <= promptMessages.size() - memoryMessages.size(); offset++) {

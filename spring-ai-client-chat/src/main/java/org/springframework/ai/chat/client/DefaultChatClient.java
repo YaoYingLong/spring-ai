@@ -87,6 +87,8 @@ import java.util.function.Consumer;
  * @author Wenli Tian
  * @author Sebastien Deleuze
  * @since 1.0.0
+ *
+ * ChatClient的默认实现
  */
 public class DefaultChatClient implements ChatClient {
 
@@ -455,6 +457,7 @@ public class DefaultChatClient implements ChatClient {
 			Assert.notNull(observationConvention, "observationConvention cannot be null");
 
 			this.request = chatClientRequest;
+			// 传入的是DefaultAroundAdvisorChain，默认是在DefaultChatClientRequestSpec中的call中构建
 			this.advisorChain = advisorChain;
 			this.observationRegistry = observationRegistry;
 			this.observationConvention = observationConvention;
@@ -572,6 +575,9 @@ public class DefaultChatClient implements ChatClient {
 			return doSingleWithBeanOutputConverter(structuredOutputConverter);
 		}
 
+		/**
+		 * 真正触发模型调用的地方
+		 */
 		@Override
 		public <T> @Nullable T entity(Class<T> type) {
 			Assert.notNull(type, "type cannot be null");
@@ -630,16 +636,26 @@ public class DefaultChatClient implements ChatClient {
 			return outputConverter.convert(stringResponse);
 		}
 
+		/**
+		 * 真正触发模型调用的地方
+		 */
 		@Override
 		public ChatClientResponse chatClientResponse() {
 			return doGetObservableChatClientResponse(this.request);
 		}
 
+		/**
+		 * 真正触发模型调用的地方, 同一次CallResponseSpec不能调用两次读取方法（如先调.chatResponse()再调.content()），因为主链的Deque游标已被全部pop()清空，
+		 * 第二次调用会抛出IllegalStateException("No CallAdvisors available to execute")！若同时需要原始响应和反序列化对象，必须用.responseEntity(MyBean.class)
+		 */
 		@Override
 		public @Nullable ChatResponse chatResponse() {
 			return doGetObservableChatClientResponse(this.request).chatResponse();
 		}
 
+		/**
+		 * 真正触发模型调用的地方
+		 */
 		@Override
 		public @Nullable String content() {
 			ChatResponse chatResponse = doGetObservableChatClientResponse(this.request).chatResponse();
@@ -655,6 +671,8 @@ public class DefaultChatClient implements ChatClient {
 
 			// 客户端观测包围整个Advisor链，因此包含检索、工具循环等开销。
 			// 模型适配器内部还有单次模型请求的观测，两者不是重复统计同一层职责。
+			//
+			// 这里的chatClientRequest.context()其实就是获取的设置的advisorParams的map
 			String outputFormat = (String) chatClientRequest.context()
 				.getOrDefault(ChatClientAttributes.OUTPUT_FORMAT.getKey(), null);
 
@@ -671,6 +689,7 @@ public class DefaultChatClient implements ChatClient {
 			// CHECKSTYLE:OFF
 			var chatClientResponse = observation.observe(() -> {
 				// Apply the advisor chain that terminates with the ChatModelCallAdvisor.
+				// 触发调用链
 				var response = advisorChain.nextCall(chatClientRequest);
 				observationContext.setResponse(response);
 				return response;
@@ -815,6 +834,7 @@ public class DefaultChatClient implements ChatClient {
 
 		private final Map<String, Object> systemMetadata = new HashMap<>();
 
+		// 用于保存每次添加的Advisor
 		private final List<Advisor> advisors = new ArrayList<>();
 
 		private final Map<String, Object> advisorParams = new HashMap<>();
@@ -1151,6 +1171,7 @@ public class DefaultChatClient implements ChatClient {
 			return this;
 		}
 
+		// 设置文本或模板
 		@Override
 		public ChatClientRequestSpec system(String text) {
 			Assert.hasText(text, "text cannot be null or empty");
@@ -1158,6 +1179,7 @@ public class DefaultChatClient implements ChatClient {
 			return this;
 		}
 
+		// 设置文本或模板
 		@Override
 		public ChatClientRequestSpec system(Resource text, Charset charset) {
 			Assert.notNull(text, "text cannot be null");
@@ -1172,19 +1194,59 @@ public class DefaultChatClient implements ChatClient {
 			return this;
 		}
 
+		// 设置文本或模板
 		@Override
 		public ChatClientRequestSpec system(Resource text) {
 			Assert.notNull(text, "text cannot be null");
 			return this.system(text, Charset.defaultCharset());
 		}
 
+		/**
+		 * System 提示词的完整配置入口，用于以 Lambda DSL 的形式一次性设置（或局部补充）系统提示词文本、模板变量和消息元数据
+		 *
+		 * 这种 Consumer + “非空才覆盖 systemText” 的设计，最主要就是为了配合 DefaultChatClientBuilder.defaultSystem(...) 使用
+		 *
+		 * // 1. 构建 ChatClient 时配置一次公共系统模板
+		 * ChatClient client = builder
+		 *     .defaultSystem("你是一名 {role}，请严格使用 {language} 回答问题。")
+		 *     .build();
+		 *
+		 * // 2. 每次请求只需传变量，不必重复传 text
+		 * String answer = client.prompt()
+		 *     .system(s -> s.param("role", "Spring AI 架构师").param("language", "中文"))
+		 *     .user("解释 Advisor 链的执行顺序")
+		 *     .call()
+		 *     .content();
+		 *
+		 * 调用system(...)时只做配置收集，不渲染模板也不创建SystemMessage。真正的组装推迟到了调用call()或stream()时，由DefaultChatClientUtils.toChatClientRequest统一处理
+		 *
+		 * String processedSystemText = inputRequest.getSystemText();
+		 * if (StringUtils.hasText(processedSystemText)) {
+		 *     if (!CollectionUtils.isEmpty(inputRequest.getSystemParams())) {
+		 *         processedSystemText = PromptTemplate.builder()
+		 *             .template(processedSystemText)
+		 *             .variables(inputRequest.getSystemParams())
+		 *             .renderer(inputRequest.getTemplateRenderer())
+		 *             .build()
+		 *             .render();
+		 *     }
+		 *     processedMessages.add(SystemMessage.builder()
+		 *         .text(processedSystemText)
+		 *         .metadata(inputRequest.getSystemMetadata())
+		 *         .build());
+		 * }
+		 */
 		@Override
 		public ChatClientRequestSpec system(Consumer<PromptSystemSpec> consumer) {
 			Assert.notNull(consumer, "consumer cannot be null");
 
+			// 创建临时收集器
 			var systemSpec = new DefaultPromptSystemSpec();
+			// 立即执行 Lambda：consumer.accept(systemSpec) 会当场同步执行（不是延迟回调），把你链式调用写入的内容收集到 systemSpec 中
 			consumer.accept(systemSpec);
+			// 条件覆盖systemText（关键设计）：只有当在Lambda中显式设置了非空文本时，才覆盖this.systemText；如果没调.text(...)，则保留原有的systemText（例如 Builder.defaultSystem(...) 配好的模板）
 			this.systemText = StringUtils.hasText(systemSpec.text()) ? systemSpec.text() : this.systemText;
+			// 合并参数与元数据：通过 putAll 将 params 合并到 this.systemParams，将 metadata 合并到 this.systemMetadata（同名 key 后者覆盖前者）。
 			this.systemParams.putAll(systemSpec.params());
 			this.systemMetadata.putAll(systemSpec.metadata());
 			return this;
@@ -1222,7 +1284,7 @@ public class DefaultChatClient implements ChatClient {
 			Assert.notNull(consumer, "consumer cannot be null");
 
 			// user(u -> u.text(...).param(...)) 的 lambda 在这里立即执行，u 就是下面的 us。
-			// lambda 收集的是文本和变量；真正模板替换发生在 toChatClientRequest 中。
+			// lambda收集的是文本和变量；真正模板替换发生在 toChatClientRequest 中。
 			var us = new DefaultPromptUserSpec();
 			consumer.accept(us);
 			this.userText = StringUtils.hasText(us.text()) ? us.text() : this.userText;
@@ -1239,6 +1301,10 @@ public class DefaultChatClient implements ChatClient {
 			return this;
 		}
 
+		/**
+		 * 只是把ChatClientRequest和advisorChain打包塞进了DefaultCallResponseSpec。真正触发Advisor链与模型HTTP请求的，是后面调的.content()/.chatResponse()/.entity(...)
+		 * 之所以要分这一步，是因为.entity(MyBean.class)还需要在发请求前，往request.context()里追加OUTPUT_FORMAT/JSON Schema！
+		 */
 		@Override
 		public CallResponseSpec call() {
 			// 组装本次请求和执行链。读取CallResponseSpec的结果时才进入链并调用模型。
@@ -1250,29 +1316,49 @@ public class DefaultChatClient implements ChatClient {
 					this.chatClientObservationConvention);
 		}
 
+		/**
+		 *
+		 */
 		@Override
 		public StreamResponseSpec stream() {
 			// 同样先构建配置；返回流式响应入口后，Flux 的订阅才驱动链执行。
 			BaseAdvisorChain advisorChain = buildAdvisorChain();
-			return new DefaultStreamResponseSpec(DefaultChatClientUtils.toChatClientRequest(this), advisorChain,
-					this.observationRegistry, this.chatClientObservationConvention);
+			return new DefaultStreamResponseSpec(
+					DefaultChatClientUtils.toChatClientRequest(this),
+					advisorChain,
+					this.observationRegistry,
+					this.chatClientObservationConvention);
 		}
 
+		/**
+		 * 重要逻辑：核心接口体系与链的构建
+		 *
+		 * 双视图结构：同时保存不可变的originalCallAdvisors/originalStreamAdvisors（完整拓扑快照）和可变的Deque（当前剩余待执行队列）。
+		 * 一次性游标消费：每次nextCall()/nextStream()都会先var advisor = this.callAdvisors.pop()，再把this传给advisor.adviseCall(req, this)。
+		 * 同时自动给每个Advisor包一层AI_ADVISOR Observation。
+		 * chain.copy(this)局部重跑机制：从original*Advisors找到indexOf(after) + 1之后的子列表，创建一条崭新的下游链！
+		 * 这是ToolCallingAdvisor和StructuredOutputValidationAdvisor能够反复调用下游、却不触发自身无限递归的根本原理！
+		 *
+		 * 返回的是DefaultAroundAdvisorChain
+		 */
 		private BaseAdvisorChain buildAdvisorChain() {
 			// 先按请求设置尝试补齐默认工具Advisor，再验证同一条链最多有一个ToolAdvisor。
 			autoRegisterToolCallingAdvisor();
+			// 强约束整条链最多只能有 1 个 ToolAdvisor，超过直接抛 IllegalStateException 并列出冲突名称和 order
 			validateSingleToolAdvisor();
 
 			// At the stack bottom add the model call advisors.
 			// They play the role of the last advisors in the advisor chain.
-			// 同步和流式终点都加入候选集合，DefaultAroundAdvisorChain 会按接口类型拆成两条链。
-			// 实际顺序由 getOrder() 决定，数值越小越早处理请求；响应沿嵌套调用方向返回。
+			// 同步和流式终点都加入候选集合，DefaultAroundAdvisorChain会按接口类型拆成两条链。
+			// 实际顺序由getOrder()决定，数值越小越早处理请求；响应沿嵌套调用方向返回。
 			List<Advisor> chain = new ArrayList<>(this.advisors);
+			// 把ChatModelCallAdvisor（同步终点）和ChatModelStreamAdvisor（流式终点）都加入候选列表（两者均为Ordered.LOWEST_PRECEDENCE）
 			chain.add(ChatModelCallAdvisor.builder().chatModel(this.chatModel).build());
 			chain.add(ChatModelStreamAdvisor.builder().chatModel(this.chatModel).build());
 
 			return DefaultAroundAdvisorChain.builder(this.observationRegistry)
 				.observationConvention(this.advisorObservationConvention)
+				// DefaultAroundAdvisorChain.Builder.pushAll按CallAdvisor/StreamAdvisor拆入两条独立ConcurrentLinkedDeque，各自执行OrderComparator.sort按order升序排列
 				.pushAll(chain)
 				.build();
 		}
@@ -1288,6 +1374,9 @@ public class DefaultChatClient implements ChatClient {
 		 * {@link MemoryAdvisor} with a higher order (i.e. downstream in the request
 		 * direction) is already registered, since that memory advisor will handle history
 		 * for every tool-call iteration.
+		 *
+		 * 若未设置TOOL_CALLING_ADVISOR_AUTO_REGISTER=false且链中尚无ToolAdvisor，自动复制toolCallingAdvisorBuilder并加入链中。
+		 * 同时检查是否存在下游MemoryAdvisor（order > toolOrder）以决定 conversationHistoryEnabled。
 		 */
 		private void autoRegisterToolCallingAdvisor() {
 			// Builder默认参数和本次请求参数共用这个键。该键只识别Boolean.FALSE为关闭。
@@ -1295,15 +1384,18 @@ public class DefaultChatClient implements ChatClient {
 			boolean autoRegisterDisabled = Boolean.FALSE
 				.equals(this.advisorParams.get(ChatClientAttributes.TOOL_CALLING_ADVISOR_AUTO_REGISTER.getKey()));
 			if (autoRegisterDisabled) {
+				// 若设置了TOOL_CALLING_ADVISOR_AUTO_REGISTER=false直接返回
 				return;
 			}
 
 			// Builder默认配置或本次请求已提供ToolAdvisor时，沿用现有实例。
 			boolean hasToolCallingAdvisor = this.advisors.stream().anyMatch(a -> a instanceof ToolAdvisor);
 			if (hasToolCallingAdvisor) {
+				// 若advisors中已经有了ToolAdvisor就直接退出
 				return;
 			}
 
+			// 获取ToolAdvisor对应的Order，默认是Integer.MIN_VALUE + 300
 			int configuredOrder = this.toolCallingAdvisorBuilder.getAdvisorOrder();
 
 			// 记忆Advisor位于下游时，每次模型调用都由它补齐历史。

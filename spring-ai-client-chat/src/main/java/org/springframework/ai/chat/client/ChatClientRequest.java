@@ -77,12 +77,14 @@ public record ChatClientRequest(Prompt prompt, Map<String, @Nullable Object> con
 
 		public Builder context(Map<String, ? extends @Nullable Object> context) {
 			Assert.notNull(context, "context cannot be null");
+			// 其实就是advisorParams
 			this.context.putAll(context);
 			return this;
 		}
 
 		public Builder context(String key, @Nullable Object value) {
 			Assert.notNull(key, "key cannot be null");
+			// 其实就是advisorParams
 			this.context.put(key, value);
 			return this;
 		}

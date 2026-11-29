@@ -1,0 +1,2414 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spring AI 2.1 深度掌握指南：ChatClient · Advisor · Tool Calling 源码原理全解</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --surface-3: #e2e8f0;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #334155;
+      --text-muted: #64748b;
+      --accent: #059669;
+      --accent-soft: #d1fae5;
+      --accent-text: #065f46;
+      --blue: #2563eb;
+      --blue-soft: #dbeafe;
+      --purple: #7c3aed;
+      --purple-soft: #ede9fe;
+      --amber: #d97706;
+      --amber-soft: #fef3c7;
+      --rose: #e11d48;
+      --rose-soft: #ffe4e6;
+      --cyan: #0891b2;
+      --cyan-soft: #cffafe;
+      --code-bg: #0f172a;
+      --code-text: #e2e8f0;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 16px rgba(15, 23, 42, 0.07);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --sidebar-w: 272px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, "Courier New", monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --surface-3: #334155;
+      --border: #1f2937;
+      --border-strong: #374151;
+      --text: #f1f5f9;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --accent: #10b981;
+      --accent-soft: rgba(16, 185, 129, 0.16);
+      --accent-text: #6ee7b7;
+      --blue: #60a5fa;
+      --blue-soft: rgba(59, 130, 246, 0.16);
+      --purple: #a78bfa;
+      --purple-soft: rgba(139, 92, 246, 0.16);
+      --amber: #fbbf24;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --rose: #fb7185;
+      --rose-soft: rgba(244, 63, 94, 0.16);
+      --cyan: #22d3ee;
+      --cyan-soft: rgba(6, 182, 212, 0.16);
+      --code-bg: #070b14;
+      --code-text: #e2e8f0;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 6px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.68;
+      font-size: 15px;
+    }
+
+    /* Layout */
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      width: var(--sidebar-w);
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      z-index: 40;
+      overflow-y: auto;
+    }
+
+    .brand {
+      padding: 20px 18px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      margin-bottom: 8px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.3;
+    }
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .sidebar-controls {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .search-input {
+      flex: 1;
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--accent); }
+    .theme-btn {
+      padding: 7px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .theme-btn:hover { border-color: var(--accent); }
+
+    .nav-group {
+      padding: 12px 12px 6px;
+    }
+    .nav-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      padding: 0 8px 6px;
+    }
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-link:hover {
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent-text);
+      font-weight: 700;
+    }
+    .nav-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--border-strong);
+      flex-shrink: 0;
+    }
+    .nav-link.active .nav-dot { background: var(--accent); }
+
+    .progress-box {
+      margin-top: auto;
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+    .progress-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .progress-bar {
+      height: 7px;
+      background: var(--border-strong);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), var(--blue));
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+
+    .main {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      max-width: 1180px;
+      padding: 32px 40px 80px;
+    }
+
+    /* Typography & Sections */
+    .hero {
+      background: linear-gradient(135deg, var(--surface) 0%, var(--surface-2) 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 32px;
+      margin-bottom: 28px;
+      box-shadow: var(--shadow-sm);
+    }
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill-green { background: var(--accent-soft); color: var(--accent-text); }
+    .pill-blue { background: var(--blue-soft); color: var(--blue); }
+    .pill-purple { background: var(--purple-soft); color: var(--purple); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); }
+    .pill-rose { background: var(--rose-soft); color: var(--rose); }
+    .pill-cyan { background: var(--cyan-soft); color: var(--cyan); }
+
+    .hero h2 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      font-weight: 850;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--text-secondary);
+      font-size: 15px;
+      max-width: 860px;
+    }
+
+    section.chapter {
+      margin-top: 40px;
+      scroll-margin-top: 24px;
+    }
+    .chapter-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 2px solid var(--border);
+    }
+    .chapter-num {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .chapter-header h2 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+    .chapter-header small {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    h3 {
+      margin: 24px 0 12px;
+      font-size: 17px;
+      font-weight: 750;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Cards & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 14px 0;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 14px 0;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card h4 {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 750;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card p, .card li {
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+    .card ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+    .card li { margin-bottom: 5px; }
+
+    .callout {
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin: 16px 0;
+      border-left: 4px solid var(--accent);
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .callout.warn { border-left-color: var(--amber); background: var(--amber-soft); color: var(--text); }
+    .callout.danger { border-left-color: var(--rose); background: var(--rose-soft); color: var(--text); }
+    .callout.info { border-left-color: var(--blue); background: var(--blue-soft); color: var(--text); }
+    .callout strong.callout-title { display: block; margin-bottom: 4px; font-size: 14.5px; }
+
+    /* Inline code & Code blocks */
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.87em;
+      padding: 1.5px 5px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      color: var(--purple);
+      border: 1px solid var(--border);
+    }
+    [data-theme="dark"] code { color: #c4b5fd; }
+
+    pre {
+      margin: 12px 0;
+      padding: 16px 18px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: var(--radius-sm);
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 12.8px;
+      line-height: 1.62;
+      border: 1px solid #1e293b;
+    }
+    pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+    }
+    .kw { color: #93c5fd; font-weight: 600; }
+    .ty { color: #6ee7b7; }
+    .st { color: #fcd34d; }
+    .cm { color: #94a3b8; font-style: italic; }
+    .an { color: #f9a8d4; }
+    .fn { color: #67e8f9; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0;
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.8px;
+    }
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-2);
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Tabs */
+    .tabs {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin: 16px 0;
+      box-shadow: var(--shadow-sm);
+    }
+    .tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 8px 10px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      padding: 7px 14px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { background: var(--surface); color: var(--text); }
+    .tab-btn.active {
+      background: var(--surface);
+      color: var(--accent-text);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-sm);
+    }
+    .tab-panel {
+      display: none;
+      padding: 18px 20px;
+    }
+    .tab-panel.active { display: block; }
+
+    /* Collapsible details */
+    details.source-box {
+      margin: 12px 0;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      overflow: hidden;
+    }
+    details.source-box summary {
+      padding: 10px 14px;
+      cursor: pointer;
+      font-weight: 650;
+      font-size: 13.5px;
+      background: var(--surface-2);
+      user-select: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    details.source-box summary:hover { color: var(--accent); }
+    details.source-box .source-body { padding: 14px 16px; }
+
+    /* SVG Diagram Container */
+    .diagram-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin: 16px 0;
+      overflow-x: auto;
+      box-shadow: var(--shadow-sm);
+    }
+    .diagram-caption {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 10px;
+      text-align: center;
+    }
+
+    /* Interactive Trace Workbench */
+    .sim-box {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      margin: 18px 0;
+      box-shadow: var(--shadow-md);
+    }
+    .sim-header {
+      padding: 14px 18px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+    .sim-scenarios {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .btn {
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn.primary:hover { opacity: 0.92; color: #fff; }
+    .btn.active-scenario {
+      background: var(--blue-soft);
+      border-color: var(--blue);
+      color: var(--blue);
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .sim-body {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 0;
+    }
+    .sim-stage {
+      padding: 18px;
+      border-right: 1px solid var(--border);
+    }
+    .sim-inspector {
+      padding: 18px;
+      background: var(--bg);
+    }
+    .pipeline-nodes {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pipe-node {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 13px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      transition: all 0.2s ease;
+      font-size: 13.5px;
+    }
+    .pipe-node .node-meta { font-size: 11.5px; color: var(--text-muted); font-family: var(--font-mono); }
+    .pipe-node.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      transform: translateX(4px);
+      box-shadow: 0 2px 10px rgba(16, 185, 129, 0.2);
+    }
+    .pipe-node.visited {
+      border-color: var(--blue);
+      border-style: dashed;
+    }
+    .pipe-node.loop-node {
+      border-left: 5px solid var(--purple);
+    }
+    .sim-controls {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .step-indicator {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+    .state-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 11px 13px;
+      margin-bottom: 10px;
+    }
+    .state-label {
+      font-size: 11.5px;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+    .state-pre {
+      margin: 0;
+      padding: 10px 12px;
+      font-size: 12px;
+      max-height: 220px;
+      overflow: auto;
+    }
+
+    /* Onion Order Interactive */
+    .order-bar {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 12px 4px;
+    }
+    .order-chip {
+      flex: 1;
+      min-width: 170px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      position: relative;
+    }
+    .order-chip .ord-num {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      display: inline-block;
+      margin-bottom: 6px;
+    }
+    .order-chip h5 { margin: 0 0 4px; font-size: 13.5px; }
+    .order-chip p { margin: 0; font-size: 12px; color: var(--text-muted); }
+
+    /* Stepper stages for Tool Calling */
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 8px;
+      margin: 14px 0;
+    }
+    .stage-pill {
+      padding: 10px 8px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }
+    .stage-pill:hover { border-color: var(--accent); }
+    .stage-pill.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-text);
+    }
+    .stage-pill .s-num { font-size: 11px; font-weight: 800; opacity: 0.8; display: block; }
+    .stage-pill .s-name { font-size: 12.5px; font-weight: 700; display: block; margin-top: 2px; }
+
+    /* Checklist */
+    .checklist-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .checklist-item:hover { background: var(--surface-2); }
+    .checklist-item input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+    .checklist-item.checked { opacity: 0.72; }
+    .checklist-item.checked .cl-title { text-decoration: line-through; }
+    .cl-title { font-weight: 650; font-size: 14px; display: block; }
+    .cl-desc { font-size: 12.8px; color: var(--text-muted); display: block; margin-top: 2px; }
+
+    .search-hit { outline: 2px solid var(--amber); background: var(--amber-soft); border-radius: 4px; }
+    .hidden-by-search { display: none !important; }
+
+    /* Responsive */
+    @media (max-width: 1040px) {
+      .sidebar { position: static; width: 100%; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      .app-shell { flex-direction: column; }
+      .main { margin-left: 0; padding: 20px 18px 60px; }
+      .grid-2, .grid-3, .sim-body { grid-template-columns: 1fr; }
+      .sim-stage { border-right: none; border-bottom: 1px solid var(--border); }
+      .stage-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-badge">SOURCE-VERIFIED · 2.1.0-SNAPSHOT</div>
+      <h1>Spring AI 深度掌握指南</h1>
+      <p>ChatClient · Advisor 链 · Tool Calling 源码原理全解</p>
+    </div>
+
+    <div class="sidebar-controls">
+      <input id="searchInput" class="search-input" type="search" placeholder="搜索类名/概念，如 copy、returnDirect..." />
+      <button id="themeBtn" class="theme-btn" title="切换明暗主题">🌙 暗色</button>
+    </div>
+
+    <nav>
+      <div class="nav-group">
+        <div class="nav-group-title">全局架构</div>
+        <a class="nav-link active" href="#sec-overview"><span class="nav-dot"></span>0. 全景心智与 2.x 架构跃迁</a>
+        <a class="nav-link" href="#sec-chatclient"><span class="nav-dot"></span>1. ChatClient 完整执行流程</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">责任链核心</div>
+        <a class="nav-link" href="#sec-advisor"><span class="nav-dot"></span>2. Advisor 链与洋葱模型</a>
+        <a class="nav-link" href="#sec-memory-vs-tool"><span class="nav-dot"></span>3. Order 排序与 Memory 协同</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">工具调用（重中之重）</div>
+        <a class="nav-link" href="#sec-tool-6stages"><span class="nav-dot"></span>4. 工具调用 6 阶段全景源码</a>
+        <a class="nav-link" href="#sec-tool-loop"><span class="nav-dot"></span>5. 同步/流式循环与模型回调</a>
+        <a class="nav-link" href="#sec-tool-manager"><span class="nav-dot"></span>6. Manager 反射·限额·异常</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">交互实战与速查</div>
+        <a class="nav-link" href="#sec-simulator"><span class="nav-dot"></span>7. 交互式全链路单步追踪器</a>
+        <a class="nav-link" href="#sec-ext-pitfalls"><span class="nav-dot"></span>8. 扩展点·配置速查·10大避坑</a>
+        <a class="nav-link" href="#sec-checklist"><span class="nav-dot"></span>9. 深度掌握自测清单</a>
+      </div>
+    </nav>
+
+    <div class="progress-box">
+      <div class="progress-label">
+        <span>掌握进度</span>
+        <span id="progressText">0 / 12</span>
+      </div>
+      <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main">
+    <!-- Hero -->
+    <div class="hero" id="sec-overview">
+      <div class="hero-top">
+        <span class="pill pill-green">基于当前仓库 Spring AI 2.1.0-SNAPSHOT 真实源码</span>
+        <span class="pill pill-blue">ChatClient 编排层</span>
+        <span class="pill pill-purple">DefaultAroundAdvisorChain</span>
+        <span class="pill pill-amber">ToolCallingAdvisor + DefaultToolCallingManager</span>
+      </div>
+      <h2>从源码级彻底吃透 Spring AI：ChatClient、Advisor 与工具调用原理</h2>
+      <p>
+        这份交互式手册直接对照当前工作区 <code>spring-ai-client-chat</code>、<code>spring-ai-model</code>、<code>models/spring-ai-openai</code> 与 <code>auto-configurations</code> 源码编写。
+        帮你彻底打通 <strong>请求构建 → Advisor 责任链 → 工具注册/Schema 生成 → 模型协议交互 → 流式 Chunk 拼装 → 工具回调反射执行 → 多轮递归闭环</strong> 的每一个细节。
+      </p>
+    </div>
+
+    <!-- 0. Architecture Overview -->
+    <section class="chapter">
+      <div class="chapter-header">
+        <div class="chapter-num">0</div>
+        <div>
+          <h2>全景心智模型与 Spring AI 2.x 关键架构跃迁</h2>
+          <small>先建立正确的边界感，避免被早期 1.0 M1-M6 的过时资料误导</small>
+        </div>
+      </div>
+
+      <div class="callout info">
+        <strong class="callout-title">🔥 Spring AI 2.x 最核心的架构变化（务必第一时间纠正旧认知！）</strong>
+        1. <strong>工具循环已从 <code>ChatModel</code> 全面上移至 <code>ToolCallingAdvisor</code></strong>：在当前源码中，<code>OpenAiChatModel.call/stream</code> 只执行<strong>单轮</strong>远程模型调用并映射出 <code>AssistantMessage.ToolCall</code>，不再内部递归执行工具！多轮工具调用由 <code>ChatClient</code> 链上自动注册的 <code>ToolCallingAdvisor</code> 编排。<br/>
+        2. <strong><code>ToolCallingAdvisor</code> 取代废弃的 <code>ToolCallAdvisor</code> 且默认自动注册</strong>：即使请求没有静态注册工具，也会默认挂上（支持其他 Advisor 运行时动态注入工具），且一条链上<strong>最多只允许 1 个 <code>ToolAdvisor</code></strong>。<br/>
+        3. <strong>安全边界收紧与防死循环机制</strong>：<code>DefaultToolCallingManager</code> 新增 <code>resolutionFallbackEnabled</code>（默认 <code>false</code>，只允许执行本次请求附带的工具）以及无状态限额 <code>ToolCallLimits</code>（单工具默认 40 次，单轮总计默认 150 次）。<br/>
+        4. <strong><code>ToolCallingChatOptions</code> 精简</strong>：只保留 <code>toolCallbacks</code> 与 <code>toolContext</code>，不再有旧版的 <code>internalToolExecutionEnabled</code>。
+      </div>
+
+      <!-- Full Layered SVG Architecture -->
+      <div class="diagram-card">
+        <svg viewBox="0 0 980 410" width="100%" style="max-width:980px;display:block;margin:0 auto;font-family:var(--font-sans);">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+            </marker>
+            <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+            </marker>
+            <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+            </marker>
+          </defs>
+
+          <!-- Layer 1 -->
+          <rect x="14" y="14" width="952" height="92" rx="12" fill="var(--blue-soft)" stroke="var(--blue)" stroke-width="1.4"/>
+          <text x="28" y="36" fill="var(--blue)" font-size="12" font-weight="800">LAYER 1 · ChatClient Fluent API &amp; 请求构建边界 (spring-ai-client-chat)</text>
+          <rect x="28" y="48" width="190" height="44" rx="8" fill="var(--surface)" stroke="var(--blue)"/>
+          <text x="123" y="67" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">ChatClient.prompt()</text>
+          <text x="123" y="83" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">复制默认模板为 RequestSpec</text>
+
+          <line x1="218" y1="70" x2="258" y2="70" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+          <rect x="260" y="48" width="225" height="44" rx="8" fill="var(--surface)" stroke="var(--blue)"/>
+          <text x="372" y="67" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">DefaultChatClientUtils</text>
+          <text x="372" y="83" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">渲染模板 · 展开Provider · 组装Prompt</text>
+
+          <line x1="485" y1="70" x2="525" y2="70" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+          <rect x="527" y="48" width="205" height="44" rx="8" fill="var(--surface)" stroke="var(--blue)"/>
+          <text x="629" y="67" text-anchor="middle" fill="var(--text)" font-size="12.5" font-weight="700">call() / stream()</text>
+          <text x="629" y="83" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">仅组装 Spec 与链，未发请求</text>
+
+          <line x1="732" y1="70" x2="772" y2="70" stroke="#059669" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+
+          <rect x="774" y="48" width="178" height="44" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.5"/>
+          <text x="863" y="67" text-anchor="middle" fill="var(--accent-text)" font-size="12.5" font-weight="700">content()/entity()/Flux</text>
+          <text x="863" y="83" text-anchor="middle" fill="var(--accent-text)" font-size="10.5">真正触发 Observation + 链</text>
+
+          <!-- Arrow down to Layer 2 -->
+          <path d="M 863 92 L 863 118 L 123 118 L 123 132" fill="none" stroke="#059669" stroke-width="1.8" marker-end="url(#arrow-green)"/>
+
+          <!-- Layer 2 -->
+          <rect x="14" y="132" width="952" height="122" rx="12" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.4"/>
+          <text x="28" y="154" fill="var(--purple)" font-size="12" font-weight="800">LAYER 2 · DefaultAroundAdvisorChain 责任链与循环编排 (按 order 升序 pop 执行)</text>
+
+          <rect x="28" y="168" width="175" height="68" rx="8" fill="var(--surface)" stroke="var(--purple)"/>
+          <text x="115" y="188" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="700">MemoryAdvisor</text>
+          <text x="115" y="205" text-anchor="middle" fill="var(--purple)" font-size="10.5" font-family="var(--font-mono)">order = MIN + 200</text>
+          <text x="115" y="222" text-anchor="middle" fill="var(--text-muted)" font-size="10">读写会话历史(默认在外层)</text>
+
+          <line x1="203" y1="202" x2="242" y2="202" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arrow-purple)"/>
+
+          <rect x="244" y="168" width="230" height="68" rx="8" fill="var(--surface)" stroke="var(--purple)" stroke-width="2.2"/>
+          <text x="359" y="188" text-anchor="middle" fill="var(--purple)" font-size="12.5" font-weight="800">ToolCallingAdvisor ★</text>
+          <text x="359" y="205" text-anchor="middle" fill="var(--purple)" font-size="10.5" font-family="var(--font-mono)">order = MIN + 300 (自动注册)</text>
+          <text x="359" y="222" text-anchor="middle" fill="var(--text-muted)" font-size="10">do-while / concatWith + chain.copy(this)</text>
+
+          <line x1="474" y1="202" x2="514" y2="202" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arrow-purple)"/>
+
+          <rect x="516" y="168" width="198" height="68" rx="8" fill="var(--surface)" stroke="var(--purple)"/>
+          <text x="615" y="188" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="700">下游 Advisor (可选)</text>
+          <text x="615" y="205" text-anchor="middle" fill="var(--text-muted)" font-size="10.5" font-family="var(--font-mono)">Logger / RAG / Validation</text>
+          <text x="615" y="222" text-anchor="middle" fill="var(--text-muted)" font-size="10">每轮工具迭代都会重跑</text>
+
+          <line x1="714" y1="202" x2="754" y2="202" stroke="#7c3aed" stroke-width="1.6" marker-end="url(#arrow-purple)"/>
+
+          <rect x="756" y="168" width="196" height="68" rx="8" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="854" y="188" text-anchor="middle" fill="var(--accent-text)" font-size="12" font-weight="800">ChatModelCall/StreamAdvisor</text>
+          <text x="854" y="205" text-anchor="middle" fill="var(--accent-text)" font-size="10.5" font-family="var(--font-mono)">order = LOWEST_PRECEDENCE</text>
+          <text x="854" y="222" text-anchor="middle" fill="var(--text-muted)" font-size="10">链终点：结构化格式注入+调模型</text>
+
+          <!-- Loop arrow inside Layer 2 -->
+          <path d="M 359 236 L 359 276" fill="none" stroke="#d97706" stroke-width="2" marker-end="url(#arrow)"/>
+          <path d="M 854 236 L 854 276" fill="none" stroke="#059669" stroke-width="2" marker-end="url(#arrow-green)"/>
+
+          <!-- Layer 3 Left: ToolCallingManager -->
+          <rect x="14" y="278" width="490" height="118" rx="12" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.4"/>
+          <text x="28" y="300" fill="var(--amber)" font-size="12" font-weight="800">LAYER 3A · 本地工具执行引擎 (spring-ai-model)</text>
+          <rect x="28" y="312" width="218" height="70" rx="8" fill="var(--surface)" stroke="var(--amber)"/>
+          <text x="137" y="332" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="750">DefaultToolCallingManager</text>
+          <text x="137" y="349" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">ToolCallLimits 限额 · 精确匹配</text>
+          <text x="137" y="366" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">串行执行 · returnDirect AND 判定</text>
+
+          <line x1="246" y1="347" x2="278" y2="347" stroke="#64748b" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+          <rect x="280" y="312" width="210" height="70" rx="8" fill="var(--surface)" stroke="var(--amber)"/>
+          <text x="385" y="332" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="750">ToolCallback (Method/Func/MCP)</text>
+          <text x="385" y="349" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">JSON → 类型还原 + ToolContext</text>
+          <text x="385" y="366" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">反射 invoke → ResultConverter</text>
+
+          <!-- Layer 3 Right: ChatModel -->
+          <rect x="520" y="278" width="446" height="118" rx="12" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.4"/>
+          <text x="534" y="300" fill="var(--accent-text)" font-size="12" font-weight="800">LAYER 3B · 供应商模型适配层 (如 OpenAiChatModel)</text>
+          <rect x="534" y="312" width="200" height="70" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
+          <text x="634" y="332" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="750">createRequest(Prompt)</text>
+          <text x="634" y="349" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">resolveToolDefinitions() 写 tools</text>
+          <text x="634" y="366" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">ToolResponse → tool_call_id</text>
+
+          <line x1="734" y1="347" x2="764" y2="347" stroke="#059669" stroke-width="1.6" marker-end="url(#arrow-green)"/>
+
+          <rect x="766" y="312" width="186" height="70" rx="8" fill="var(--surface)" stroke="var(--accent)"/>
+          <text x="859" y="332" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="750">LLM API &amp; ChunkMerger</text>
+          <text x="859" y="349" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">单轮 HTTP / SSE 流式响应</text>
+          <text x="859" y="366" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">拼出 AssistantMessage.ToolCall</text>
+        </svg>
+        <div class="diagram-caption">图 0-1：Spring AI 2.1 三层职责边界全景图（ChatClient 组装 → Advisor 编排与工具循环 → Manager 执行 / ChatModel 协议适配）</div>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h4>🚫 误区 1：三套 Map 互通？</h4>
+          <p><code>userParams/systemParams</code>（模板变量）、<code>advisorParams</code>（Advisor 间通信，进 <code>ChatClientRequest.context</code>）、<code>toolContext</code>（本地工具执行上下文，进 <code>ToolCallingChatOptions</code>）<strong>三者完全隔离，不会自动互转</strong>，且 <code>toolContext</code> 永远不会发给大模型！</p>
+        </div>
+        <div class="card">
+          <h4>🚫 误区 2：call() 就发了请求？</h4>
+          <p><code>call()</code> / <code>stream()</code> 只做 <code>buildAdvisorChain()</code> + <code>toChatClientRequest()</code> 并返回 Spec。真正执行发生在 <code>content()/chatResponse()/entity()</code> 或 <code>Flux.subscribe()</code>。且因链会 <code>pop()</code>，<strong>同一 Spec 不可调用两次读取方法</strong>！</p>
+        </div>
+        <div class="card">
+          <h4>🚫 误区 3：模型直接调 Java 方法？</h4>
+          <p>大模型永远只能生成<strong>结构化 JSON 文本</strong>（函数名 + 参数 JSON + <code>toolCallId</code>）。Spring AI 本地解析该响应，用 <code>ToolCallback</code> 反射执行 Java 方法或 MCP 请求，再把结果包装成 <code>ToolResponseMessage</code> 再次发给模型！</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. ChatClient Execution Flow -->
+    <section class="chapter" id="sec-chatclient">
+      <div class="chapter-header">
+        <div class="chapter-num">1</div>
+        <div>
+          <h2>ChatClient 完整执行过程源码拆解</h2>
+          <small>从 Spring Boot 自动装配 → Builder 模板复制 → Prompt 转换边界 → 同步/流式触发与 Observation 体系</small>
+        </div>
+      </div>
+
+      <div class="tabs" data-tab-group="chatclient">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="cc-autoconfig">① 自动装配与 prototype Builder</button>
+          <button class="tab-btn" data-tab="cc-spec">② prompt() 与配置隔离</button>
+          <button class="tab-btn" data-tab="cc-utils">③ DefaultChatClientUtils 转换边界</button>
+          <button class="tab-btn" data-tab="cc-response">④ Call / Stream 响应触发与结构化输出</button>
+        </div>
+
+        <div class="tab-panel active" id="cc-autoconfig">
+          <p>Spring Boot 启动时，<code>ChatClientAutoConfiguration</code> 明确声明 <code>@AutoConfiguration(after = ToolCallingAutoConfiguration.class)</code>，形成一条清晰的装配链：</p>
+          <div class="grid-2">
+            <div class="card">
+              <h4>1. ToolCallingAutoConfiguration 先就绪</h4>
+              <ul>
+                <li><code>ToolCallbackResolver</code>：收集容器内 <code>ToolCallback</code> Bean + 非 MCP 的 <code>ToolCallbackProvider</code>（显式排除 <code>SyncMcpToolCallbackProvider</code> / <code>AsyncMcpToolCallbackProvider</code>，防止启动时触发远程 <code>listTools()</code>）→ 封装为 <code>StaticToolCallbackResolver</code> + <code>DelegatingToolCallbackResolver</code>。</li>
+                <li><code>ToolExecutionExceptionProcessor</code>：默认 <code>alwaysThrow=false</code>，并自动探测类路径将 Spring Security OAuth2 的 <code>ClientAuthorizationException</code> 加入重抛白名单。</li>
+                <li><code>ToolCallingManager</code>：绑定 <code>spring.ai.tools.*</code>（含限额、fallback、观测）。</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h4>2. ChatClientAutoConfiguration 装配 Builder</h4>
+              <ul>
+                <li><code>toolCallingAdvisorBuilder</code>：把容器的 <code>ToolCallingManager</code>、<code>advisorOrder</code> 和可选 <code>ToolExecutionEligibilityChecker</code> 装进 <code>ToolCallingAdvisor.Builder&lt;?&gt;</code>。</li>
+                <li><code>chatClientBuilder</code>：标注 <strong><code>@Scope("prototype")</code></strong>！每次注入点拿到独立新实例，避免不同业务 Service 修改 <code>defaultSystem</code>/<code>defaultAdvisors</code> 互相污染。</li>
+                <li>若配置了 <code>spring.ai.chat.client.tool-calling.enabled=false</code>，会写入默认参数 <code>AdvisorParams.toolCallingAdvisorAutoRegister(false)</code>。</li>
+                <li>最后通过 <code>ChatClientBuilderConfigurer</code> 依次应用所有 <code>ChatClientCustomizer</code> 和 <code>ChatClientBuilderCustomizer</code>。</li>
+              </ul>
+            </div>
+          </div>
+          <pre><code><span class="cm">// ChatClientAutoConfiguration.java (精简核心逻辑)</span>
+<span class="an">@Bean</span> <span class="an">@Scope</span>(<span class="st">"prototype"</span>) <span class="an">@ConditionalOnMissingBean</span>
+<span class="ty">ChatClient.Builder</span> <span class="fn">chatClientBuilder</span>(..., <span class="ty">ChatModel</span> chatModel,
+        <span class="ty">ObjectProvider</span>&lt;<span class="ty">ToolCallingAdvisor.Builder</span>&lt;?&gt;&gt; toolCallingAdvisorBuilder) {
+    <span class="ty">ChatClient.Builder</span> builder = <span class="ty">ChatClient</span>.builder(
+        chatModel, observationRegistry, chatClientConv, advisorConv,
+        toolCallingAdvisorBuilder.getIfAvailable());
+    <span class="kw">if</span> (!properties.getToolCalling().isEnabled()) {
+        builder.defaultAdvisors(<span class="ty">AdvisorParams</span>.toolCallingAdvisorAutoRegister(<span class="kw">false</span>));
+    }
+    <span class="kw">return</span> chatClientBuilderConfigurer.configure(builder);
+}</code></pre>
+        </div>
+
+        <div class="tab-panel" id="cc-spec">
+          <p><code>DefaultChatClient</code> 内部只持有一个模板对象 <code>defaultChatClientRequest</code>（<code>DefaultChatClientRequestSpec</code>）。它本身是线程安全、可单例复用的，秘密在于 <code>prompt()</code>：</p>
+          <pre><code><span class="cm">// DefaultChatClient.java</span>
+<span class="an">@Override</span>
+<span class="kw">public</span> <span class="ty">ChatClientRequestSpec</span> <span class="fn">prompt</span>() {
+    <span class="cm">// 每次业务请求都通过拷贝构造器创建全新的可变 RequestSpec！</span>
+    <span class="cm">// 1. List/Map 集合全部重新 new 并 addAll/putAll，隔离请求级修改</span>
+    <span class="cm">// 2. optionsCustomizer 执行 clone()，防止某次请求的 options 污染默认模板</span>
+    <span class="cm">// 3. ChatModel、Advisor 实例、ToolCallback、ToolCallingAdvisor.Builder 引用复用</span>
+    <span class="kw">return new</span> <span class="ty">DefaultChatClientRequestSpec</span>(<span class="kw">this</span>.defaultChatClientRequest);
+}</code></pre>
+          <div class="callout warn">
+            <strong class="callout-title">⚠️ 重要并发提示：浅拷贝集合，而非深拷贝对象图</strong>
+            Advisor 实例是多个请求共享的！因此自定义 <code>Advisor</code> <strong>必须是无状态的</strong>（切勿在 Advisor 成员变量里存当前用户的会话 ID 或中间结果，而应存在 <code>ChatClientRequest.context()</code> 或局部变量中）。
+          </div>
+        </div>
+
+        <div class="tab-panel" id="cc-utils">
+          <p><code>DefaultChatClientUtils.toChatClientRequest(spec)</code> 是 Fluent API 到领域对象 <code>ChatClientRequest</code> 的唯一转换边界，严格分三段完成：</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>阶段</th><th>源码行为</th><th>关键细节 / 易踩坑点</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1. MESSAGES 组装</strong></td>
+                  <td>
+                    ① <code>SystemMessage</code>（有 <code>systemParams</code> 才调 <code>PromptTemplate</code> 渲染）<br/>
+                    ② <code>messages(...)</code> 中的已有消息列表<br/>
+                    ③ <code>UserMessage</code>（渲染 <code>userParams</code> + 附带 <code>media</code> 与 <code>userMetadata</code>）
+                  </td>
+                  <td>
+                    • 顺序严格固定：<strong>System → History → User</strong>。<br/>
+                    • <code>messages(...)</code> 原样加入，<strong>不会</strong>再次经过模板渲染。<br/>
+                    • <code>systemParams</code> 与 <code>userParams</code> 完全分离，互不覆盖。
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>2. OPTIONS 合并与工具展开</strong></td>
+                  <td>
+                    ① <code>chatModel.getOptions().mutate()</code> 派生同类型（如 <code>OpenAiChatOptions.Builder</code>）<br/>
+                    ② 若存在 <code>optionsCustomizer</code>，调用 <code>builder.combineWith(customizer)</code> 覆盖<br/>
+                    ③ 若是 <code>ToolCallingChatOptions.Builder</code>：合并 <code>toolCallbacks</code> + 展开 <code>toolCallbackProviders</code> → <code>validateToolCallbacks</code> 重名校验 → 写入 <code>toolContext</code>
+                  </td>
+                  <td>
+                    • 为什么从 <code>chatModel.getOptions().mutate()</code> 起步？为了<strong>保留供应商专有选项类型</strong>（如 OpenAI 的 <code>reasoningEffort</code>、<code>parallelToolCalls</code>）。<br/>
+                    • <code>ToolCallbackProvider</code> 在此处才调用 <code>getToolCallbacks()</code>（延迟展开，每次请求都能拿到最新的动态工具集合）。
+                  </td>
+                </tr>
+                <tr>
+                  <td><strong>3. REQUEST 封装</strong></td>
+                  <td><code>ChatClientRequest.builder().prompt(prompt).context(new ConcurrentHashMap&lt;&gt;(advisorParams)).build()</code></td>
+                  <td>
+                    • 使用 <code>ConcurrentHashMap</code> 保存 <code>context</code>，适应流式多调度器线程读取。<br/>
+                    • 只有被 Advisor 显式改写进 <code>Prompt</code> 的内容才会发送给模型。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="tab-panel" id="cc-response">
+          <div class="grid-2">
+            <div class="card">
+              <h4>同步入口：DefaultCallResponseSpec</h4>
+              <ul>
+                <li><code>content()</code> / <code>chatResponse()</code> / <code>chatClientResponse()</code> → 触发 <code>doGetObservableChatClientResponse</code>。</li>
+                <li>外层创建 <code>AI_CHAT_CLIENT</code> Observation，<strong>包围整个 Advisor 链（含工具多轮循环、RAG、重试）</strong>，因此与底层 <code>ChatModel</code> 单次请求观测粒度不同！</li>
+                <li><code>entity(Class, spec)</code> / <code>responseEntity(...)</code>：
+                  <br/>① 把 <code>outputConverter.getFormat()</code> 写入 <code>context[OUTPUT_FORMAT]</code>；
+                  <br/>② 若开启 <code>useProviderStructuredOutput()</code>，额外写入 <code>STRUCTURED_OUTPUT_NATIVE=true</code> 与 <code>STRUCTURED_OUTPUT_SCHEMA</code>；
+                  <br/>③ 若开启 <code>validateSchema()</code>，通过 <code>advisorChain.mutate().push(StructuredOutputValidationAdvisor).build()</code> 动态挂入校验重试 Advisor；
+                  <br/>④ 链末端 <code>ChatModelCallAdvisor</code> 把格式追加到 UserMessage 或注入原生 <code>outputSchema</code>；
+                  <br/>⑤ 返回后本地执行 <code>outputConverter.convert(stringResponse)</code> 反序列化。
+                </li>
+              </ul>
+            </div>
+            <div class="card">
+              <h4>流式入口：DefaultStreamResponseSpec</h4>
+              <ul>
+                <li>返回冷流 <code>Flux.deferContextual(contextView -> ...)</code>，<strong>订阅时</strong>才启动链。</li>
+                <li>从 Reactor <code>contextView</code> 读取父 Observation，短暂 <code>openScope()</code> 启动客户端 Observation，避免错挂到当前 Servlet 线程的其他 Span。</li>
+                <li>执行 <code>advisorChain.nextStream(req)</code>，绑定 <code>doOnError(observation::error)</code>、<code>doFinally(observation::stop)</code>（覆盖完成、异常、取消三种终止态），并 <code>contextWrite</code> 写入当前 Observation 供下游子链继承。</li>
+                <li>经 <code>ChatClientMessageAggregator</code> <strong>旁路聚合</strong>：下游照常逐 token 收到增量块，正常完成时自动把拼好的完整 <code>ChatClientResponse</code> 回调给 <code>observationContext::setResponse</code>。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Advisor Chain & Onion Model -->
+    <section class="chapter" id="sec-advisor">
+      <div class="chapter-header">
+        <div class="chapter-num">2</div>
+        <div>
+          <h2>Advisor 责任链与洋葱模型深度原理</h2>
+          <small>双队列拆分 · Deque.pop 游标消费 · chain.copy(this) 递归机制 · BaseAdvisor 同步/流式差异</small>
+        </div>
+      </div>
+
+      <h3>2.1 核心接口体系与链的构建（buildAdvisorChain）</h3>
+      <p>调用 <code>call()</code> 或 <code>stream()</code> 时，<code>DefaultChatClientRequestSpec.buildAdvisorChain()</code> 会严格按以下 4 步装配责任链：</p>
+      <div class="grid-2">
+        <div class="card">
+          <h4>链构建 4 步曲（DefaultChatClient.java:1261）</h4>
+          <ol style="padding-left:18px;margin:6px 0 0;color:var(--text-secondary);font-size:14px;">
+            <li style="margin-bottom:6px;"><strong><code>autoRegisterToolCallingAdvisor()</code></strong>：若未设置 <code>TOOL_CALLING_ADVISOR_AUTO_REGISTER=false</code> 且链中尚无 <code>ToolAdvisor</code>，自动复制 <code>toolCallingAdvisorBuilder</code> 并加入链中。同时检查是否存在下游 <code>MemoryAdvisor</code>（<code>order &gt; toolOrder</code>）以决定 <code>conversationHistoryEnabled</code>。</li>
+            <li style="margin-bottom:6px;"><strong><code>validateSingleToolAdvisor()</code></strong>：强约束整条链最多只能有 <strong>1 个</strong> <code>ToolAdvisor</code>，超过直接抛 <code>IllegalStateException</code> 并列出冲突名称和 order。</li>
+            <li style="margin-bottom:6px;"><strong>压入双终点</strong>：把 <code>ChatModelCallAdvisor</code>（同步终点）和 <code>ChatModelStreamAdvisor</code>（流式终点）都加入候选列表（两者均为 <code>Ordered.LOWEST_PRECEDENCE</code>）。</li>
+            <li><strong>双队列拆分与排序</strong>：<code>DefaultAroundAdvisorChain.Builder.pushAll</code> 按 <code>instanceof CallAdvisor</code> / <code>StreamAdvisor</code> 拆入两条独立 <code>ConcurrentLinkedDeque</code>，各自执行 <code>OrderComparator.sort</code> <strong>按 order 升序排列</strong>。</li>
+          </ol>
+        </div>
+        <div class="card">
+          <h4>DefaultAroundAdvisorChain 的三大精妙设计</h4>
+          <ul>
+            <li><strong>双视图结构</strong>：同时保存不可变的 <code>originalCallAdvisors</code> / <code>originalStreamAdvisors</code>（完整拓扑快照）和可变的 <code>Deque</code>（当前剩余待执行队列）。</li>
+            <li><strong>一次性游标消费</strong>：每次 <code>nextCall()</code> / <code>nextStream()</code> 都会先 <code>var advisor = this.callAdvisors.pop()</code>，再把 <code>this</code> 传给 <code>advisor.adviseCall(req, this)</code>。同时自动给每个 Advisor 包一层 <code>AI_ADVISOR</code> Observation。</li>
+            <li><strong><code>chain.copy(this)</code> 局部重跑机制</strong>：从 <code>original*Advisors</code> 找到 <code>indexOf(after) + 1</code> 之后的子列表，创建一条崭新的下游链！这是 <code>ToolCallingAdvisor</code> 和 <code>StructuredOutputValidationAdvisor</code> 能够反复调用下游、却不触发自身无限递归的根本原理！</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- SVG Onion Model -->
+      <div class="diagram-card">
+        <svg viewBox="0 0 960 290" width="100%" style="max-width:960px;display:block;margin:0 auto;font-family:var(--font-sans);">
+          <!-- Outer Request Flow -->
+          <rect x="18" y="16" width="924" height="258" rx="14" fill="var(--surface-2)" stroke="var(--border-strong)"/>
+          <text x="34" y="38" fill="var(--text-muted)" font-size="11.5" font-weight="700">外层：MessageChatMemoryAdvisor (order = HIGHEST + 200) — 只包围整次交互，记录用户输入 &amp; 最终回答</text>
+
+          <rect x="44" y="50" width="872" height="206" rx="12" fill="var(--purple-soft)" stroke="var(--purple)" stroke-width="1.6"/>
+          <text x="60" y="72" fill="var(--purple)" font-size="11.5" font-weight="800">中层：ToolCallingAdvisor (order = HIGHEST + 300) — 每轮调用 chain.copy(this) 反复驱动内层子链！</text>
+
+          <!-- Loop Box inside -->
+          <rect x="74" y="86" width="530" height="150" rx="10" fill="var(--surface)" stroke="var(--blue)" stroke-dasharray="5 3" stroke-width="1.5"/>
+          <text x="90" y="106" fill="var(--blue)" font-size="11.5" font-weight="750">下游子链副本：chain.copy(ToolCallingAdvisor)（第 1 轮、第 2 轮...每轮新建 Deque）</text>
+
+          <rect x="92" y="122" width="170" height="52" rx="8" fill="var(--blue-soft)" stroke="var(--blue)"/>
+          <text x="177" y="144" text-anchor="middle" fill="var(--text)" font-size="12" font-weight="700">SimpleLogger / 自定义</text>
+          <text x="177" y="162" text-anchor="middle" fill="var(--blue)" font-size="10.5">order &gt; MIN + 300</text>
+
+          <line x1="262" y1="148" x2="310" y2="148" stroke="#2563eb" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+          <rect x="312" y="118" width="272" height="60" rx="8" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.8"/>
+          <text x="448" y="142" text-anchor="middle" fill="var(--accent-text)" font-size="12.5" font-weight="800">ChatModelCall/StreamAdvisor</text>
+          <text x="448" y="161" text-anchor="middle" fill="var(--accent-text)" font-size="10.5">order = LOWEST_PRECEDENCE → ChatModel</text>
+
+          <text x="336" y="214" text-anchor="middle" fill="var(--text-muted)" font-size="11">⬅ 响应沿调用栈逆序返回（若 hasToolCalls=true，交由右侧 Manager 执行）</text>
+
+          <!-- Tool Calling Manager side box -->
+          <rect x="634" y="86" width="260" height="150" rx="10" fill="var(--amber-soft)" stroke="var(--amber)" stroke-width="1.6"/>
+          <text x="764" y="110" text-anchor="middle" fill="var(--amber)" font-size="12.5" font-weight="800">ToolCallingManager</text>
+          <text x="764" y="132" text-anchor="middle" fill="var(--text-secondary)" font-size="11.5">1. 检查 ToolCallLimits 限额</text>
+          <text x="764" y="152" text-anchor="middle" fill="var(--text-secondary)" font-size="11.5">2. 解析 ToolCallback 并串行执行</text>
+          <text x="764" y="172" text-anchor="middle" fill="var(--text-secondary)" font-size="11.5">3. 追加 Assistant + ToolResponse</text>
+          <text x="764" y="196" text-anchor="middle" fill="var(--amber)" font-size="11" font-weight="700">returnDirect? 直接 break 返回</text>
+          <text x="764" y="216" text-anchor="middle" fill="var(--purple)" font-size="11" font-weight="700">否则带着新历史回到左侧下一轮!</text>
+
+          <path d="M 604 148 L 632 148" stroke="#d97706" stroke-width="2" marker-end="url(#arrow)"/>
+          <path d="M 634 206 C 620 206, 616 196, 606 196" fill="none" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrow-purple)"/>
+        </svg>
+        <div class="diagram-caption">图 2-1：Advisor 洋葱嵌套模型与 <code>chain.copy(this)</code> 工具递归子链示意图</div>
+      </div>
+
+      <h3>2.2 BaseAdvisor 模板方法的「同步 vs 流式」隐蔽陷阱</h3>
+      <p>很多开发者实现自定义 Advisor 时直接继承 <code>BaseAdvisor</code> 写 <code>before()</code> 和 <code>after()</code>，但在<strong>流式场景</strong>下有一个极易忽略的源码细节：</p>
+      <div class="grid-2">
+        <div class="card">
+          <h4>同步 <code>BaseAdvisor.adviseCall</code>（直观）</h4>
+          <pre><code><span class="ty">ChatClientRequest</span> req = <span class="fn">before</span>(chatClientRequest, chain);
+<span class="ty">ChatClientResponse</span> res = chain.<span class="fn">nextCall</span>(req);
+<span class="kw">return</span> <span class="fn">after</span>(res, chain);</code></pre>
+          <p>严格按 <code>before → 下游链 → after</code> 同步执行；若下游抛异常，<code>after</code> 不会执行。</p>
+        </div>
+        <div class="card">
+          <h4>流式 <code>BaseAdvisor.adviseStream</code>（⚠️ 注意！）</h4>
+          <pre><code><span class="ty">Mono</span>.just(req)
+  .<span class="fn">publishOn</span>(<span class="fn">getScheduler</span>()) <span class="cm">// 默认 boundedElastic</span>
+  .<span class="fn">map</span>(r -&gt; <span class="fn">before</span>(r, chain))
+  .<span class="fn">flatMapMany</span>(chain::<span class="fn">nextStream</span>)
+  .<span class="fn">map</span>(res -&gt; {
+      <span class="cm">// ⚠️ 仅在带有 finishReason 的片段触发 after！</span>
+      <span class="kw">if</span> (<span class="ty">AdvisorUtils</span>.<span class="fn">onFinishReason</span>().<span class="fn">test</span>(res)) {
+          res = <span class="fn">after</span>(res, chain);
+      }
+      <span class="kw">return</span> res;
+  });</code></pre>
+          <p><strong>坑点</strong>：流式下 <code>after()</code> 拿到的是<strong>带有 finishReason 的那一个 chunk</strong>，而不是拼好的整段回答！如果你需要完整文本（比如持久化对话、安全审查），必须像 <code>MessageChatMemoryAdvisor</code> 一样重写 <code>adviseStream</code> 并用 <code>ChatClientMessageAggregator</code>！</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Order & Memory Coordination -->
+    <section class="chapter" id="sec-memory-vs-tool">
+      <div class="chapter-header">
+        <div class="chapter-num">3</div>
+        <div>
+          <h2>Order 优先级坐标系与 Memory + Tool 精妙协同</h2>
+          <small>order 数值越小越靠外层：请求越早进入，响应越晚退出</small>
+        </div>
+      </div>
+
+      <div class="order-bar">
+        <div class="order-chip" style="border-top:4px solid var(--blue);">
+          <span class="ord-num">HIGHEST + 200</span>
+          <h5>MessageChatMemoryAdvisor</h5>
+          <p><code>Advisor.DEFAULT_CHAT_MEMORY_PRECEDENCE_ORDER</code><br/>默认位于工具循环<strong>外层</strong></p>
+        </div>
+        <div class="order-chip" style="border-top:4px solid var(--purple);">
+          <span class="ord-num">HIGHEST + 300</span>
+          <h5>ToolCallingAdvisor</h5>
+          <p><code>ToolCallingAdvisor.DEFAULT_ORDER</code><br/>自动注册，负责工具多轮编排</p>
+        </div>
+        <div class="order-chip" style="border-top:4px solid var(--amber);">
+          <span class="ord-num">LOWEST - 2000</span>
+          <h5>StructuredOutputValidation</h5>
+          <p>仅校验最终非 toolCalls 的 JSON 输出，失败按原始 Prompt 重试</p>
+        </div>
+        <div class="order-chip" style="border-top:4px solid var(--accent);">
+          <span class="ord-num">LOWEST_PRECEDENCE</span>
+          <h5>ChatModelCall / Stream</h5>
+          <p>链最底端终点，负责格式增强并直接调用 <code>ChatModel</code></p>
+        </div>
+      </div>
+
+      <h3>核心设计揭秘：把 MemoryAdvisor 放在 ToolCallingAdvisor「外层」vs「内层」有何区别？</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>配置方式</th>
+              <th><code>MemoryAdvisor.order</code> 位置</th>
+              <th><code>conversationHistoryEnabled</code></th>
+              <th>ChatMemory 中保存什么？</th>
+              <th>源码如何防重复与保计数？</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>默认模式（推荐大多数场景）</strong></td>
+              <td>外层（<code>+200 &lt; +300</code>）</td>
+              <td><code>true</code>（ToolCallingAdvisor 内部维护多轮历史）</td>
+              <td>只存「用户输入」和「最终助手回答」，<strong>不污染</strong>记忆库中的工具调用中间消息。</td>
+              <td>外层 Memory 进一次 <code>before</code>（拼入历史并写 UserMessage），内层工具循环跑完多轮后，外层 Memory 进一次 <code>after</code> 写入最终答案。</td>
+            </tr>
+            <tr>
+              <td><strong>内嵌审计/持久化工具过程模式</strong></td>
+              <td>内层/下游（<code>order &gt; +300</code>）</td>
+              <td><strong>自动设为 <code>false</code></strong>（<code>DefaultChatClient.java:1311</code> 自动检测！）</td>
+              <td><strong>每轮</strong>模型请求都经过 MemoryAdvisor，完整持久化 <code>USER → ASSISTANT(toolCalls) → TOOL(result) → ASSISTANT(final)</code>！</td>
+              <td>
+                1. <code>ToolCallingAdvisor</code> 维护双变量：发给下游的 <code>instructions</code> 裁剪为 <code>[SystemMessage, 最新 ToolResponseMessage]</code>（由下游 Memory 补全历史，且 <code>MessageChatMemoryAdvisor.isMemoryAlreadyInPrompt</code> 防连续子序列重复）；<br/>
+                2. 传给 <code>ToolCallingManager</code> 的 <strong><code>fullTurnHistory</code> 始终完整</strong>，保证限额计数绝不遗漏！
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. Tool Calling 6 Stages -->
+    <section class="chapter" id="sec-tool-6stages">
+      <div class="chapter-header">
+        <div class="chapter-num">4</div>
+        <div>
+          <h2>工具调用（Tool Calling）全链路 6 阶段源码深度解析</h2>
+          <small>点击下方 6 个阶段标签，逐一拆解「工具注入 → Schema 生成 → 请求发送 → 响应解析 → 回调执行 → 结果回传」</small>
+        </div>
+      </div>
+
+      <div class="stage-grid" id="toolStageBar">
+        <button class="stage-pill active" data-stage="st1"><span class="s-num">STAGE 1</span><span class="s-name">注册与注入加载</span></button>
+        <button class="stage-pill" data-stage="st2"><span class="s-num">STAGE 2</span><span class="s-name">Schema 生成契约</span></button>
+        <button class="stage-pill" data-stage="st3"><span class="s-num">STAGE 3</span><span class="s-name">Prompt 注入发送</span></button>
+        <button class="stage-pill" data-stage="st4"><span class="s-num">STAGE 4</span><span class="s-name">模型输出与流合并</span></button>
+        <button class="stage-pill" data-stage="st5"><span class="s-num">STAGE 5</span><span class="s-name">Advisor 循环编排</span></button>
+        <button class="stage-pill" data-stage="st6"><span class="s-num">STAGE 6</span><span class="s-name">反射执行与回传</span></button>
+      </div>
+
+      <div id="toolStagePanels">
+        <!-- Stage 1 -->
+        <div class="card stage-panel" id="st1">
+          <h4>Stage 1：工具的注册、扫描与延迟加载（Registration &amp; Loading）</h4>
+          <p>在 Spring AI 2.1 中，<code>ChatClient.prompt().tools(Object... toolObjects)</code>（及 <code>defaultTools(...)</code>）是统一入口，源码在 <code>DefaultChatClient.java:1088</code> 会把传入对象精准分为 3 类：</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>传入类型</th><th>处理时机</th><th>底层转换类</th><th>核心原理与注意点</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>ToolCallback</code> / 数组 / 集合</td>
+                  <td>注册时直接加入 <code>this.toolCallbacks</code></td>
+                  <td>无转换（如手建的 <code>FunctionToolCallback</code> / <code>MethodToolCallback</code>）</td>
+                  <td>最直接，零反射开销。</td>
+                </tr>
+                <tr>
+                  <td><code>ToolCallbackProvider</code> / 数组</td>
+                  <td>暂存 <code>this.toolCallbackProviders</code>，<strong>延迟到 <code>DefaultChatClientUtils.toChatClientRequest</code> 展开</strong></td>
+                  <td>如 <code>SyncMcpToolCallbackProvider</code>、<code>MethodToolCallbackProvider</code></td>
+                  <td>延迟展开使 MCP Server 或动态工具源在<strong>每次请求</strong>时都能反映最新工具列表！</td>
+                </tr>
+                <tr>
+                  <td>普通 Java 对象 (POJO / Spring Bean)</td>
+                  <td>注册时立即扫描并转为 <code>MethodToolCallback</code></td>
+                  <td><code>ToolCallbacks.from(...)</code> → <code>MethodToolCallbackProvider</code></td>
+                  <td>
+                    • 若是 Spring AOP 代理（如带 <code>@Transactional</code>），用 <code>AopUtils.getTargetClass</code> 扫描目标类上的 <code>@Tool</code>，但<strong>绑定的 <code>toolObject</code> 仍是原代理对象</strong>，确保执行时走代理切面！<br/>
+                    • 忽略返回 <code>Function/Supplier/Consumer</code> 的方法（打 warn）。<br/>
+                    • 若对象里找不到任何 <code>@Tool</code> 方法，立即抛 <code>IllegalArgumentException</code>！<br/>
+                    • 立即校验重名工具（<code>ToolUtils.getDuplicateToolNames</code>）。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <details class="source-box">
+            <summary>查看源码核心片段：MethodToolCallbackProvider.getToolCallbacks() &amp; ToolCallingAutoConfiguration</summary>
+            <div class="source-body">
+              <pre><code><span class="cm">// MethodToolCallbackProvider.java:86</span>
+<span class="ty">Class</span>&lt;?&gt; targetClass = <span class="ty">AopUtils</span>.isAopProxy(toolObject)
+    ? <span class="ty">AopUtils</span>.getTargetClass(toolObject) : toolObject.getClass();
+
+<span class="ty">Stream</span>.of(<span class="ty">ReflectionUtils</span>.getDeclaredMethods(targetClass))
+    .filter(<span class="kw">this</span>::isToolAnnotatedMethod)
+    .filter(m -&gt; !isFunctionalType(m))
+    .filter(<span class="ty">ReflectionUtils</span>.USER_DECLARED_METHODS::matches)
+    .map(toolMethod -&gt; <span class="ty">MethodToolCallback</span>.builder()
+        .toolDefinition(<span class="ty">ToolDefinitions</span>.from(toolMethod))        <span class="cm">// name + description + inputSchema</span>
+        .toolMetadata(<span class="ty">ToolMetadata</span>.from(toolMethod))             <span class="cm">// returnDirect</span>
+        .toolMethod(toolMethod)
+        .toolObject(toolObject)                                   <span class="cm">// 保留原代理对象！</span>
+        .toolCallResultConverter(<span class="ty">ToolUtils</span>.getToolCallResultConverter(toolMethod))
+        .build())</code></pre>
+            </div>
+          </details>
+        </div>
+
+        <!-- Stage 2 -->
+        <div class="card stage-panel" id="st2" style="display:none;">
+          <h4>Stage 2：JSON Schema 生成与参数映射契约（JsonSchemaGenerator）</h4>
+          <p>工具在注册为 <code>ToolDefinition</code> 时，会通过 <code>JsonSchemaGenerator.generateForMethodInput(method)</code>（方法工具）或 <code>generateForType(inputType)</code>（函数工具）提前生成 <strong>JSON Schema Draft 2020-12</strong> 字符串。</p>
+          <div class="grid-2">
+            <div class="card">
+              <h4>关键生成规则（JsonSchemaGenerator.java:136）</h4>
+              <ul>
+                <li><strong>参数名强依赖反射</strong>：直接读取 <code>method.getParameters()[i].getName()</code>。编译必须开启 <strong><code>-parameters</code></strong>（Spring Boot Starter Parent 默认开启，但纯 javac / 部分 Gradle 配置可能关闭，否则参数名变成 <code>arg0</code> 导致模型乱填或执行取值为 null！）。</li>
+                <li><strong>自动跳过特殊参数</strong>：<code>ToolContext</code> 子类参数和 Kotlin <code>suspend</code> 尾部的合成 <code>Continuation</code> 参数<strong>不进入 Schema</strong>，模型完全看不到它们。</li>
+                <li><strong>默认全部 <code>required = true</code></strong>：<code>PROPERTY_REQUIRED_BY_DEFAULT = true</code>！想设为可选，必须显式用 <code>@ToolParam(required = false)</code>、<code>@JsonProperty(required = false)</code>、<code>@Schema</code> 或 <code>@Nullable</code>。</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h4>跨模型兼容性增强细节</h4>
+              <ul>
+                <li><strong><code>$defs</code> 提升（Hoisting）</strong>：嵌套对象子 Schema 的 <code>$defs</code> 通过 <code>JsonSchemaUtils.hoistDefsToRoot</code> 提到根节点，防止 <code>#/$defs/Order</code> 引用失效。</li>
+                <li><strong>默认禁止额外字段</strong>：递归为所有带 <code>properties</code> 的对象加上 <code>"additionalProperties": false</code>（但保护 <code>Map&lt;K,V&gt;</code> 类型），契合 OpenAI Strict Mode 要求。</li>
+                <li><strong>剥离 OpenAPI <code>format</code></strong>：<code>parameterNode.remove("format")</code>，避免 Mistral 等模型拒收不认识的 format。</li>
+                <li><strong>描述优先级</strong>：<code>@ToolParam(description)</code> → <code>@JsonPropertyDescription</code> → <code>@Schema(description)</code>。</li>
+              </ul>
+            </div>
+          </div>
+          <pre><code><span class="cm">// 示例 Java 工具方法</span>
+<span class="an">@Tool</span>(description = <span class="st">"按城市查询实时天气"</span>, returnDirect = <span class="kw">false</span>)
+<span class="kw">public</span> <span class="ty">WeatherResp</span> <span class="fn">getWeather</span>(
+    <span class="an">@ToolParam</span>(description = <span class="st">"城市名称，如 Beijing"</span>) <span class="ty">String</span> city,
+    <span class="an">@ToolParam</span>(required = <span class="kw">false</span>, description = <span class="st">"温度单位 C 或 F"</span>) <span class="ty">String</span> unit,
+    <span class="ty">ToolContext</span> toolContext) { ... }  <span class="cm">// ← 自动从 Schema 剔除！执行时本地注入</span>
+
+<span class="cm">// 自动生成的 ToolDefinition.inputSchema()：</span>
+{
+  <span class="st">"$schema"</span>: <span class="st">"https://json-schema.org/draft/2020-12/schema"</span>,
+  <span class="st">"type"</span>: <span class="st">"object"</span>,
+  <span class="st">"properties"</span>: {
+    <span class="st">"city"</span>: { <span class="st">"type"</span>: <span class="st">"string"</span>, <span class="st">"description"</span>: <span class="st">"城市名称，如 Beijing"</span> },
+    <span class="st">"unit"</span>: { <span class="st">"type"</span>: <span class="st">"string"</span>, <span class="st">"description"</span>: <span class="st">"温度单位 C 或 F"</span> }
+  },
+  <span class="st">"required"</span>: [<span class="st">"city"</span>],
+  <span class="st">"additionalProperties"</span>: <span class="kw">false</span>
+}</code></pre>
+        </div>
+
+        <!-- Stage 3 -->
+        <div class="card stage-panel" id="st3" style="display:none;">
+          <h4>Stage 3：Prompt 注入与协议序列化发送（OpenAiChatModel.createRequest）</h4>
+          <p>工具定义和上下文如何一路穿透到 HTTP 请求体？看这条精确的数据接力链：</p>
+          <ol style="padding-left:20px;color:var(--text-secondary);font-size:14px;">
+            <li style="margin-bottom:6px;"><strong><code>DefaultChatClientUtils</code></strong> 把所有 <code>ToolCallback</code>（含展开后的 Provider）和 <code>toolContext</code> 写入 <code>ToolCallingChatOptions</code>，封装进 <code>Prompt</code>。</li>
+            <li style="margin-bottom:6px;"><strong><code>ChatModelCallAdvisor / ChatModelStreamAdvisor</code></strong> 处于链底，调用 <code>chatModel.call(prompt)</code> / <code>chatModel.stream(prompt)</code>。</li>
+            <li style="margin-bottom:6px;"><strong><code>OpenAiChatModel.createRequest(prompt, stream)</code></strong>（第 968 行）调用 <code>this.toolCallingManager.resolveToolDefinitions(requestOptions)</code>：
+              <br/>注意：该方法<strong>只映射请求选项里已携带的 <code>toolCallbacks</code></strong>，不会扫描 Spring 容器里的其他工具 Bean！</li>
+            <li style="margin-bottom:6px;">把 <code>List&lt;ToolDefinition&gt;</code> 转为 OpenAI 的 <code>tools: [{ type: "function", function: { name, description, parameters } }]</code>，连同可选的 <code>toolChoice</code>（<code>auto/none/required/指定JSON</code>）和 <code>parallelToolCalls</code> 一并写入请求体。</li>
+            <li><strong>多轮历史消息协议映射</strong>（第 740–796 行）：
+              <br/>• <code>AssistantMessage</code> 若含 <code>toolCalls</code>，完整还原 <code>id</code>、<code>function.name</code>、<code>function.arguments</code> 以及兼容扩展字段（如 <code>reasoning_content</code>）；
+              <br/>• <code>ToolResponseMessage</code> 拆解为一条或多条 <code>role: "tool"</code> 消息，每条都带上精准对应的 <strong><code>tool_call_id</code></strong> 与 <code>content: responseData</code>！</li>
+          </ol>
+        </div>
+
+        <!-- Stage 4 -->
+        <div class="card stage-panel" id="st4" style="display:none;">
+          <h4>Stage 4：模型输出解析与流式 ToolCall 片段拼装（ChunkMerger）</h4>
+          <div class="grid-2">
+            <div class="card">
+              <h4>同步路径：直接映射为 AssistantMessage.ToolCall</h4>
+              <p><code>OpenAiChatModel.buildGeneration()</code>（第 428 行）从 OpenAI 响应的 <code>choice.message().toolCalls()</code> 中提取 <code>(id, "function", name, arguments)</code>，放入 <code>AssistantMessage</code>。</p>
+              <p>此时 <code>chatResponse.hasToolCalls()</code> 返回 <code>true</code>。<strong>OpenAiChatModel 到此为止，直接返回 <code>ChatResponse</code>，绝不触发本地工具！</strong></p>
+            </div>
+            <div class="card">
+              <h4>流式路径：OpenAiChatModel.ChunkMerger 协议级拼装</h4>
+              <p>流式 SSE 中，一个工具调用的 <code>arguments</code> JSON 会被切成几十个碎片（如 <code>{"ci</code> → <code>ty":"Bei</code> → <code>jing"}</code>），甚至同一轮并发返回多个工具调用！</p>
+              <ul>
+                <li>普通文本 chunk：<code>isInsideTool == false</code>，<code>bufferUntil</code> 立刻放行，用户实时看到打字机输出。</li>
+                <li>遇到工具 chunk：<code>ChunkMerger.hasToolCall(chunk)</code> 置 <code>isInsideTool = true</code>，开始缓冲直到 <code>FinishReason.TOOL_CALLS</code>。</li>
+                <li><strong>核心坑点防御</strong>：<code>mergeDeltas</code> 按 <code>(choice.index, toolCall.index)</code> 两级索引合并，<strong>绝不靠 <code>id</code> 区分新工具</strong>（因为 DeepSeek 等兼容服务在后续 delta 会发空字符串 <code>""</code> 作为 id）。</li>
+                <li>合并后验证 <code>id</code>、<code>name</code> 完整，转换为完整 <code>ChatCompletion</code> 交给上层 <code>ToolCallingAdvisor</code>！</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stage 5 -->
+        <div class="card stage-panel" id="st5" style="display:none;">
+          <h4>Stage 5：ToolCallingAdvisor 循环编排与模型回调（核心大脑）</h4>
+          <p>拿到 <code>ChatResponse</code> 后，<code>ToolCallingAdvisor</code> 判断是否进入工具执行以及如何发起下一轮模型调用（详解见下方第 5 章）：</p>
+          <ul>
+            <li><strong>判定入口</strong>：<code>toolExecutionEligibilityChecker.isToolCallResponse(chatResponse)</code>，默认 <code>chatResponse != null &amp;&amp; chatResponse.hasToolCalls()</code>（允许厂商按自定义 stop-reason 覆盖）。</li>
+            <li><strong>动态选项刷新</strong>：每轮调用 <code>doBeforeCall</code> / <code>doBeforeStream</code> 钩子后，都会<strong>重新读取</strong> <code>processedRequest.prompt().getOptions()</code>，确保子类按轮次动态注入的工具能被随后的 <code>executeToolCalls</code> 看到！</li>
+            <li><strong>Token 用量累计</strong>：每轮结束执行 <code>usageAccumulator.addRoundResponse(chatResponse)</code>，循环退出前把所有轮次的 Prompt/Completion Token 累加写回最终响应，避免只统计最后一轮！</li>
+            <li><strong>三大退出出口</strong>：① 模型不再请求工具；② <code>toolExecutionResult.returnDirect() == true</code>；③ 捕获 <code>ToolCallLimitExceededException</code> 转为单条 Generation 直接返回客户端。</li>
+          </ul>
+        </div>
+
+        <!-- Stage 6 -->
+        <div class="card stage-panel" id="st6" style="display:none;">
+          <h4>Stage 6：DefaultToolCallingManager 执行、MethodToolCallback 反射与历史拼接</h4>
+          <p><code>executeToolCalls(new Prompt(fullTurnHistory, options), chatResponse)</code> 是真正执行本地业务代码的引擎（详解见下方第 6 章）：</p>
+          <ol style="padding-left:20px;color:var(--text-secondary);font-size:14px;">
+            <li style="margin-bottom:5px;">选中首个包含 <code>toolCalls</code> 的候选 <code>Generation</code> → 构造 <code>ToolContext</code>（复制 Options 中的 Map）。</li>
+            <li style="margin-bottom:5px;">扫描 <code>fullTurnHistory</code> 中<strong>最后一条 UserMessage 之后</strong>的 <code>ToolResponseMessage</code>，重建本轮各工具调用次数，执行 <code>ToolCallLimits.check</code>。</li>
+            <li style="margin-bottom:5px;">在 <code>for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls())</code> 中<strong>串行</strong>：空参数兜底 <code>"{}"</code> → 精确查找 <code>ToolCallback</code>（默认不走 resolver fallback）→ 计算批次 <code>returnDirect = returnDirect &amp;&amp; current</code> → 开启 <code>TOOL_CALL</code> Observation（桥接父 Span）→ 调用 <code>toolCallback.call(args, toolContext)</code> → 捕获 <code>ToolExecutionException</code> 交由异常处理器。</li>
+            <li style="margin-bottom:5px;">在 <code>MethodToolCallback</code> 内：校验 <code>ToolContext</code> 非空契约 → Jackson 3 反序列化参数 Map → 按方法参数声明顺序与泛型 <code>Type</code> 恢复强类型 <code>Object[]</code> → <code>method.invoke</code> → <code>ToolCallResultConverter.convert</code> 转 JSON 字符串。</li>
+            <li>组装 <code>ToolResponseMessage</code>（保留每个 <code>toolCall.id()</code>），返回不可变新历史：<strong><code>[旧历史..., AssistantMessage(toolCalls), ToolResponseMessage]</code></strong>！</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Sync & Streaming Loop Deep Dive -->
+    <section class="chapter" id="sec-tool-loop">
+      <div class="chapter-header">
+        <div class="chapter-num">5</div>
+        <div>
+          <h2>ToolCallingAdvisor 同步与流式循环原理对比</h2>
+          <small>彻底搞懂为什么流式也能多轮工具调用、线程如何切换、Reactor Context 如何桥接给阻塞工具</small>
+        </div>
+      </div>
+
+      <div class="tabs" data-tab-group="toolloop">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="loop-sync">同步循环：do...while 源码剖析</button>
+          <button class="tab-btn" data-tab="loop-stream">流式循环：concatWith + boundedElastic + Context 桥接</button>
+          <button class="tab-btn" data-tab="loop-compare">同步 vs 流式关键差异对照表</button>
+        </div>
+
+        <div class="tab-panel active" id="loop-sync">
+          <pre><code><span class="cm">// ToolCallingAdvisor.java:137 (精简带关键注释)</span>
+<span class="kw">public</span> <span class="ty">ChatClientResponse</span> <span class="fn">adviseCall</span>(<span class="ty">ChatClientRequest</span> req, <span class="ty">CallAdvisorChain</span> chain) {
+    <span class="kw">if</span> (!(req.prompt().getOptions() <span class="kw">instanceof</span> <span class="ty">ToolCallingChatOptions</span> options)) {
+        <span class="kw">return</span> chain.<span class="fn">nextCall</span>(req); <span class="cm">// 模型不支持工具选项，直接透传</span>
+    }
+    req = <span class="fn">doInitializeLoop</span>(req, chain);
+    <span class="kw">var</span> instructions = req.prompt().getInstructions();  <span class="cm">// 发给下游链的消息(可能裁剪)</span>
+    <span class="kw">var</span> fullTurnHistory = instructions;                 <span class="cm">// 给 Manager 计数的完整本轮历史</span>
+    <span class="ty">UsageAccumulator</span> usageAccumulator = <span class="kw">new</span> <span class="ty">UsageAccumulator</span>();
+    <span class="kw">boolean</span> isToolCall;
+
+    <span class="kw">do</span> {
+        <span class="kw">var</span> processedReq = <span class="ty">ChatClientRequest</span>.builder()
+            .prompt(<span class="kw">new</span> <span class="ty">Prompt</span>(instructions, options)).context(req.context()).build();
+        processedReq = <span class="fn">doBeforeCall</span>(processedReq, chain);
+        options = (<span class="ty">ToolCallingChatOptions</span>) processedReq.prompt().getOptions(); <span class="cm">// 重读钩子改写后的工具</span>
+
+        <span class="cm">// ★ 关键：复制“本节点之后”的下游链，防止耗尽 Deque 或触发自身递归</span>
+        chatClientResponse = chain.<span class="fn">copy</span>(<span class="kw">this</span>).<span class="fn">nextCall</span>(processedReq);
+        chatClientResponse = <span class="fn">doAfterCall</span>(chatClientResponse, chain);
+
+        <span class="ty">ChatResponse</span> chatResponse = chatClientResponse.chatResponse();
+        usageAccumulator.<span class="fn">addRoundResponse</span>(chatResponse);
+        isToolCall = <span class="kw">this</span>.toolExecutionEligibilityChecker.<span class="fn">isToolCallResponse</span>(chatResponse);
+
+        <span class="kw">if</span> (isToolCall) {
+            <span class="ty">ToolExecutionResult</span> result;
+            <span class="kw">try</span> {
+                result = toolCallingManager.<span class="fn">executeToolCalls</span>(
+                    <span class="kw">new</span> <span class="ty">Prompt</span>(fullTurnHistory, options), chatResponse);
+            } <span class="kw">catch</span> (<span class="ty">ToolCallLimitExceededException</span> ex) {
+                <span class="cm">// 出口 1：超限，包装为单个 Generation 直接返回客户端</span>
+                chatClientResponse = ... ex.buildGeneration() ...;
+                <span class="kw">break</span>;
+            }
+            fullTurnHistory = result.conversationHistory();
+            <span class="kw">if</span> (result.returnDirect()) {
+                <span class="cm">// 出口 2：returnDirect=true，把工具结果转为 AssistantMessage 直接返回客户端</span>
+                chatClientResponse = ... <span class="ty">ToolExecutionResult</span>.buildGenerations(result) ...;
+                <span class="kw">break</span>;
+            }
+            <span class="cm">// 出口 3(继续)：按 conversationHistoryEnabled 决定传完整历史还是 [System, LastToolResp]</span>
+            instructions = <span class="fn">doGetNextInstructionsForToolCall</span>(processedReq, chatClientResponse, result);
+        }
+    } <span class="kw">while</span> (isToolCall);
+
+    chatClientResponse = usageAccumulator.<span class="fn">applyAccumulatedUsage</span>(chatClientResponse);
+    <span class="kw">return</span> <span class="fn">doFinalizeLoop</span>(chatClientResponse, chain);
+}</code></pre>
+        </div>
+
+        <div class="tab-panel" id="loop-stream">
+          <p>流式路径的核心难点在于：<strong>模型输出是异步增量 Flux，而工具回调 <code>ToolCallback.call()</code> 是阻塞同步方法</strong>。Spring AI 用一条极其优雅的 Reactor 算子链解决：</p>
+          <pre><code><span class="cm">// ToolCallingAdvisor.java:337-438 (精简核心算子链)</span>
+<span class="ty">AtomicReference</span>&lt;<span class="ty">ChatClientResponse</span>&gt; aggregatedRef = <span class="kw">new</span> <span class="ty">AtomicReference</span>&lt;&gt;();
+<span class="ty">ChatResponse</span> prevUsage = usageAccumulator.accumulatedResponse();
+
+<span class="kw">return</span> CHAT_CLIENT_MESSAGE_AGGREGATOR.<span class="fn">aggregateChatClientResponse</span>(responseFlux, aggregatedRef::<span class="fn">set</span>)
+    <span class="cm">// 1. 修正本轮下发 chunk 的累计用量</span>
+    .<span class="fn">map</span>(ccr -&gt; <span class="ty">UsageAccumulator</span>.applyPreviousAccumulatedUsageToChunk(ccr, prevUsage))
+    <span class="cm">// 2. 等本轮流正常完成后，进入 handleToolCallRecursion 决定是否执行工具并续接下一轮 Flux！</span>
+    .<span class="fn">concatWith</span>(<span class="ty">Flux</span>.defer(() -&gt; <span class="fn">handleToolCallRecursion</span>(aggregatedRef.get(), ...)))
+    <span class="cm">// 3. 过滤掉携带 toolCalls 的响应块（普通文本块照常实时流式穿透给前端！）</span>
+    .<span class="fn">filter</span>(ccr -&gt; !toolExecutionEligibilityChecker.isToolCallResponse(ccr.chatResponse()));
+
+<span class="cm">// handleToolCallRecursion 内执行阻塞工具时的关键线程与上下文桥接：</span>
+<span class="ty">Flux</span>&lt;<span class="ty">ChatClientResponse</span>&gt; toolCallFlux = <span class="ty">Flux</span>.deferContextual(ctx -&gt; {
+    <span class="kw">try</span> {
+        <span class="cm">// ★ 桥接 Reactor Context 到 ThreadLocal，供 Manager 关联父 Observation 及 AsyncMcpToolCallback 恢复上下文</span>
+        <span class="ty">ToolCallReactiveContextHolder</span>.<span class="fn">setContext</span>(ctx);
+        result = toolCallingManager.<span class="fn">executeToolCalls</span>(<span class="kw">new</span> <span class="ty">Prompt</span>(fullTurnHistory, optionsCopy), chatResponse);
+    } <span class="kw">finally</span> {
+        <span class="cm">// ★ boundedElastic 线程复用，必须清理防止上下文串味！</span>
+        <span class="ty">ToolCallReactiveContextHolder</span>.<span class="fn">clearContext</span>();
+    }
+    <span class="kw">if</span> (result.returnDirect()) <span class="kw">return</span> <span class="ty">Flux</span>.just(...);
+    <span class="cm">// 递归返回下一轮 internalStream(...)，无缝拼接在同一个 Flux 中！</span>
+    <span class="kw">return</span> <span class="fn">internalStream</span>(..., nextInstructions, result.conversationHistory(), usageAccumulator);
+});
+<span class="kw">return</span> toolCallFlux.<span class="fn">subscribeOn</span>(<span class="ty">Schedulers</span>.boundedElastic()); <span class="cm">// 切离 Netty/HTTP 事件线程！</span></code></pre>
+        </div>
+
+        <div class="tab-panel" id="loop-compare">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>维度</th><th>同步路径 (adviseCall)</th><th>流式路径 (adviseStream)</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>循环结构</td>
+                  <td>标准 <code>do { ... } while (isToolCall)</code></td>
+                  <td><code>aggregateChatClientResponse</code> + <code>concatWith(Flux.defer(...))</code> 递归调用 <code>internalStream</code></td>
+                </tr>
+                <tr>
+                  <td>工具执行线程</td>
+                  <td>当前业务调用线程（同步阻塞）</td>
+                  <td><code>subscribeOn(Schedulers.boundedElastic())</code> 隔离阻塞工具，不卡网络 IO 线程</td>
+                </tr>
+                <tr>
+                  <td>Observation 父子传播</td>
+                  <td>当前线程 <code>ObservationRegistry.getCurrentObservation()</code></td>
+                  <td>通过 <code>ToolCallReactiveContextHolder</code> 将 Reactor Context 临时写入 ThreadLocal 并在 <code>finally</code> 清理</td>
+                </tr>
+                <tr>
+                  <td>中间文本下发</td>
+                  <td>等整次多轮循环彻底结束，一次性返回最终 <code>ChatClientResponse</code></td>
+                  <td>不携带 toolCalls 的普通文本 chunk <strong>实时下发</strong>；含 toolCalls 的 chunk 被 <code>.filter(...)</code> 隐藏</td>
+                </tr>
+                <tr>
+                  <td>异常/取消行为</td>
+                  <td>未捕获异常中断循环向上抛出</td>
+                  <td>若本轮报错或前端取消订阅，<code>concatWith</code> 不会启动下一轮；但<strong>已在执行的阻塞工具不会自动回滚</strong></td>
+                </tr>
+                <tr>
+                  <td>用量修正</td>
+                  <td>退出循环后统一 <code>applyAccumulatedUsage</code></td>
+                  <td>每片叠加前几轮累计值；若最终轮无 usage，由 <code>emitFinalUsageCorrectionIfNecessary</code> 补发一条尾部 usage 响应</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. DefaultToolCallingManager & MethodToolCallback -->
+    <section class="chapter" id="sec-tool-manager">
+      <div class="chapter-header">
+        <div class="chapter-num">6</div>
+        <div>
+          <h2>DefaultToolCallingManager 与反射回调底层细节</h2>
+          <small>工具解析边界 · 串行执行 · returnDirect AND 逻辑 · 无状态限额 · 异常处理矩阵</small>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>🔍 工具解析与安全边界（DefaultToolCallingManager.java:305）</h4>
+          <pre><code><span class="ty">ToolCallback</span> toolCallback = toolCallbacks.stream()
+  .filter(t -&gt; toolName.equals(t.getToolDefinition().name()))
+  .findFirst()
+  .orElseGet(() -&gt; <span class="kw">this</span>.resolutionFallbackEnabled
+      ? <span class="kw">this</span>.toolCallbackResolver.<span class="fn">resolve</span>(toolName) : <span class="kw">null</span>);</code></pre>
+          <ul>
+            <li><strong>默认安全沙箱</strong>：<code>resolutionFallbackEnabled</code> 默认为 <strong><code>false</code></strong>（自 2.0.1 起）！哪怕 Spring 容器里注册了 50 个工具 Bean，模型也<strong>只能调用当前请求显式附带的工具</strong>，彻底杜绝提示词注入越权调用未授权工具！</li>
+            <li>如确需按名称从容器回退解析，需显式开启 <code>spring.ai.tools.resolution.fallback.enabled=true</code>。</li>
+            <li>若仍找不到，打 warn 提醒「LLM 可能因长度限制截断/改写了工具名（MCP 可定制 <code>McpToolNamePrefixGenerator</code>）」并抛出 <code>IllegalStateException</code>。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h4>⚡ returnDirect 批次逻辑与串行执行</h4>
+          <pre><code><span class="cm">// 对本批所有工具的 returnDirect 做逻辑与 (AND)！</span>
+<span class="kw">if</span> (returnDirect == <span class="kw">null</span>) {
+    returnDirect = toolCallback.getToolMetadata().returnDirect();
+} <span class="kw">else</span> {
+    returnDirect = returnDirect &amp;&amp; toolCallback.getToolMetadata().returnDirect();
+}</code></pre>
+          <ul>
+            <li><strong>全真才直返</strong>：若模型一轮请求了工具 A（<code>returnDirect=true</code>）和工具 B（<code>returnDirect=false</code>），结果是 <code>true &amp;&amp; false = false</code>，本批执行完后<strong>仍需回送大模型</strong>统一组织回答！</li>
+            <li><strong>全部执行完毕才退出</strong>：<code>returnDirect=true</code> 不会中断当前 <code>for</code> 循环，而是等本批所有工具执行完后，由 <code>ToolCallingAdvisor</code> 通过 <code>ToolExecutionResult.buildGenerations()</code> 转为 <code>AssistantMessage</code>（<code>finishReason="returnDirect"</code>，metadata 带 <code>toolId</code>/<code>toolName</code>）返回给调用方。</li>
+            <li><strong>默认串行执行</strong>：即便模型返回多个并行 toolCalls，<code>DefaultToolCallingManager</code> 默认是同步 <code>for</code> 循环逐个执行！</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h4>🛡️ 无状态限额保护（ToolCallLimits）</h4>
+          <ul>
+            <li><strong>为何「无状态」也能跨轮计数？</strong> <code>ToolCallLimits.countPriorToolCalls(instructions)</code> 每次只扫描 <code>fullTurnHistory</code> 中<strong>最后一条 <code>UserMessage</code> 之后</strong>的 <code>ToolResponseMessage</code> 条目——既不需要在单实例 Manager 里维护线程不安全的计数器，也不会被外部 <code>ChatMemory</code> 重放的上一轮用户对话干扰！</li>
+            <li><strong>默认上限</strong>：单工具默认 <code>40</code> 次（<code>DEFAULT_MAX_CALLS_PER_TOOL</code>），本轮所有工具合计默认 <code>150</code> 次（<code>DEFAULT_MAX_TOTAL_TOOL_CALLS</code>）。<code>excludeToolFromLimit</code> 只免除单工具上限，<strong>仍计入总上限</strong>！</li>
+            <li><strong>超限策略（<code>ToolCallLimitBehavior</code>）</strong>：
+              <br/>• <code>THROW</code>（默认）：把超限错误追加到当前部分结果中，立即抛 <code>ToolCallLimitExceededException</code> 中断批次；<code>ToolCallingAdvisor</code> 捕获后将其直接作为最终回答返给应用。
+              <br/>• <code>RETURN_ERROR_RESPONSE</code>：不抛异常、不执行该超限工具，把超限说明作为 <code>ToolResponse</code> 写入结果列表，继续处理同批剩余调用并回传给模型。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h4>🧬 MethodToolCallback 反射执行 5 步曲</h4>
+          <ol style="padding-left:18px;margin:6px 0 0;color:var(--text-secondary);font-size:13.8px;">
+            <li style="margin-bottom:4px;"><strong><code>validateToolContextSupport</code></strong>：若 Java 方法声明了 <code>ToolContext</code> 参数，传入的 <code>toolContext</code> <strong>必须非 null 且 Map 非空</strong>，否则直接抛 <code>IllegalArgumentException</code>（不能指望模型传）。</li>
+            <li style="margin-bottom:4px;"><strong><code>extractToolArguments</code></strong>：Jackson 3 <code>JsonHelper</code> 解析 JSON 为 <code>Map&lt;String, Object&gt;</code>（流式空参数已被 Manager 兜底为 <code>"{}"</code>）；JSON 语法错包装为 <code>ToolExecutionException</code>。</li>
+            <li style="margin-bottom:4px;"><strong><code>buildMethodArguments</code></strong>：按方法声明顺序构造 <code>Object[]</code>（与 JSON 字段顺序无关！）；普通类走 <code>convertToTypedObject</code>，<strong>泛型参数（如 <code>List&lt;Order&gt;</code>）</strong>重序列化后再按 <code>parameter.getParameterizedType()</code> 反序列化，保留完整泛型！</li>
+            <li style="margin-bottom:4px;"><strong><code>callMethod</code></strong>：非 public 调 <code>setAccessible(true)</code> 后 <code>method.invoke</code>；业务异常 <code>InvocationTargetException</code> 解包 <code>getCause()</code> 封装为 <code>ToolExecutionException</code>。</li>
+            <li><strong><code>DefaultToolCallResultConverter</code></strong>：<code>void</code> → <code>"\"Done\""</code>；<code>RenderedImage</code> → Base64 PNG JSON；其余对象 → JSON 字符串。</li>
+          </ol>
+        </div>
+      </div>
+
+      <h3>6.1 工具异常处理决策矩阵（DefaultToolExecutionExceptionProcessor）</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>异常来源 / 类型</th><th><code>alwaysThrow</code> 设置</th><th>最终行为</th><th>模型是否能看到错误并自愈？</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>业务抛出普通 <code>RuntimeException</code>（被包装为 <code>ToolExecutionException</code>）</td>
+              <td><code>false</code>（默认）</td>
+              <td>返回异常消息文本作为 <code>ToolResponse.responseData()</code></td>
+              <td><span class="pill pill-green">✅ 是（模型可换参数重试或向用户解释）</span></td>
+            </tr>
+            <tr>
+              <td>业务抛出 <code>rethrownExceptions</code> 白名单异常（如 OAuth2 <code>ClientAuthorizationException</code>）</td>
+              <td>任意</td>
+              <td>解包并直接向外抛出原始 <code>RuntimeException</code></td>
+              <td><span class="pill pill-rose">❌ 否（直接中断并上抛给调用方）</span></td>
+            </tr>
+            <tr>
+              <td>业务抛出 <code>RuntimeException</code></td>
+              <td><code>true</code></td>
+              <td>重新抛出 <code>ToolExecutionException</code></td>
+              <td><span class="pill pill-rose">❌ 否</span></td>
+            </tr>
+            <tr>
+              <td>业务抛出 <strong>Checked Exception（如 <code>IOException</code>）</strong> 或 <code>Error</code>（如 <code>OOM</code>）</td>
+              <td>任意（哪怕 false！）</td>
+              <td>直接重抛 <code>ToolExecutionException</code>！（见源码 <code>DefaultToolExecutionExceptionProcessor.java:66</code>）</td>
+              <td><span class="pill pill-rose">❌ 否（重要细节！默认不吞 checked 异常）</span></td>
+            </tr>
+            <tr>
+              <td>框架契约异常（如缺少 <code>ToolContext</code> 的 <code>IllegalArgumentException</code>、<code>IllegalAccessException</code>）</td>
+              <td>任意</td>
+              <td>未被包装为 <code>ToolExecutionException</code>，直接穿透 Manager 上抛</td>
+              <td><span class="pill pill-rose">❌ 否</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 7. Interactive Trace Simulator -->
+    <section class="chapter" id="sec-simulator">
+      <div class="chapter-header">
+        <div class="chapter-num">7</div>
+        <div>
+          <h2>交互式全链路单步追踪器（Interactive Execution Tracer）</h2>
+          <small>选择不同场景，点击「下一步」或「自动播放」，实时观察责任链 Deque 游标、Prompt 消息演进、ToolResponseMessage 与源码落点</small>
+        </div>
+      </div>
+
+      <div class="sim-box">
+        <div class="sim-header">
+          <div class="sim-scenarios" id="simScenarios">
+            <button class="btn active-scenario" data-sc="multiTool">场景 1：同步两轮工具调用闭环</button>
+            <button class="btn" data-sc="returnDirect">场景 2：returnDirect 直返 vs 混合批次</button>
+            <button class="btn" data-sc="streamTool">场景 3：流式工具调用 (ChunkMerger + boundedElastic)</button>
+            <button class="btn" data-sc="innerMemory">场景 4：Memory 在工具内层 (history裁剪)</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn" id="simReset">⟲ 重置</button>
+            <button class="btn" id="simPrev">← 上一步</button>
+            <button class="btn primary" id="simNext">下一步 →</button>
+            <button class="btn" id="simPlay">▶ 自动播放</button>
+          </div>
+        </div>
+
+        <div class="sim-body">
+          <div class="sim-stage">
+            <div class="state-label">当前执行链路拓扑（高亮 = 当前活跃节点）</div>
+            <div class="pipeline-nodes" id="simNodes"></div>
+          </div>
+          <div class="sim-inspector">
+            <div class="state-block">
+              <div class="state-label" id="simStepTitle">步骤说明</div>
+              <div id="simStepDesc" style="font-size:13.8px;color:var(--text);"></div>
+              <div id="simSourceLoc" style="margin-top:8px;font-family:var(--font-mono);font-size:12px;color:var(--blue);"></div>
+            </div>
+            <div class="state-block">
+              <div class="state-label">核心数据结构快照（Deque / Prompt.messages / Context）</div>
+              <pre class="state-pre"><code id="simDataSnapshot"></code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="sim-controls">
+          <span class="step-indicator" id="simProgress">STEP 1 / 1</span>
+          <span style="font-size:12.5px;color:var(--text-muted);">提示：支持键盘 <code>←</code> / <code>→</code> 键在聚焦后快速切换步骤</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. Extension Points, Config Cheat Sheet & 10 Pitfalls -->
+    <section class="chapter" id="sec-ext-pitfalls">
+      <div class="chapter-header">
+        <div class="chapter-num">8</div>
+        <div>
+          <h2>扩展点指南、配置速查与 10 大源码级避坑清单</h2>
+          <small>从「看懂源码」到「优雅扩展与线上排障」</small>
+        </div>
+      </div>
+
+      <div class="tabs" data-tab-group="ext">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="ext-hooks">ToolCallingAdvisor 5 大扩展 Hook</button>
+          <button class="tab-btn" data-tab="ext-yml">application.yml 核心配置速查</button>
+          <button class="tab-btn" data-tab="ext-pitfalls">10 大高频踩坑清单</button>
+        </div>
+
+        <div class="tab-panel active" id="ext-hooks">
+          <p>如果你要实现<strong>动态按轮次选工具（Tool Search / Progressive Tool Disclosure）</strong>、<strong>人工审批拦截（Human-in-the-Loop）</strong>或<strong>自定义多轮上下文压缩</strong>，最佳姿势不是重写循环，而是继承 <code>ToolCallingAdvisor</code> 并覆写其内置 Hook：</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>同步 Hook</th><th>流式 Hook</th><th>触发时机</th><th>典型用途</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>doInitializeLoop</code></td>
+                  <td><code>doInitializeLoopStream</code></td>
+                  <td>进入循环前执行一次</td>
+                  <td>初始化跨轮状态、在 context 放入循环级追踪 ID</td>
+                </tr>
+                <tr>
+                  <td><code>doBeforeCall</code></td>
+                  <td><code>doBeforeStream</code></td>
+                  <td><strong>每轮</strong>调用下游模型前</td>
+                  <td><strong>按轮次动态增删 <code>ToolCallingChatOptions.toolCallbacks</code></strong>（源码在 Hook 后会重新读取 options！）</td>
+                </tr>
+                <tr>
+                  <td><code>doAfterCall</code></td>
+                  <td><code>doAfterStream</code></td>
+                  <td>每轮模型返回后（流式在聚合完成后）</td>
+                  <td>检查模型输出、记录单轮审计日志、修改 <code>ChatClientResponse</code></td>
+                </tr>
+                <tr>
+                  <td><code>doGetNextInstructionsForToolCall</code></td>
+                  <td><code>doGetNextInstructionsForToolCallStream</code></td>
+                  <td>工具执行完、准备发下一轮前</td>
+                  <td>自定义裁剪/压缩中间工具历史（如大返回结果摘要化）</td>
+                </tr>
+                <tr>
+                  <td><code>doFinalizeLoop</code></td>
+                  <td><code>doFinalizeLoopStream</code></td>
+                  <td>循环正常结束（非 returnDirect/超限）</td>
+                  <td>后置汇总、清理循环状态、补充自定义响应元数据</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <pre><code><span class="cm">// 示例：动态按轮次注入工具，并替换默认 ToolCallingAdvisor</span>
+<span class="ty">ChatClient</span> client = chatClientBuilder
+    .defaultAdvisors(<span class="kw">new</span> <span class="ty">MyDynamicToolCallingAdvisor</span>(toolCallingManager)) <span class="cm">// 实现 ToolAdvisor 后自动替代默认注册！</span>
+    .build();
+
+<span class="cm">// 若想彻底关闭自动注册（例如手动接管工具调用给前端执行）：</span>
+client.prompt()
+    .tools(myTool)
+    .advisors(<span class="ty">AdvisorParams</span>.toolCallingAdvisorAutoRegister(<span class="kw">false</span>))
+    .call()
+    .chatResponse(); <span class="cm">// 直接拿到带 AssistantMessage.ToolCall 的原始响应！</span></code></pre>
+        </div>
+
+        <div class="tab-panel" id="ext-yml">
+          <pre><code><span class="kw">spring</span>:
+  <span class="kw">ai</span>:
+    <span class="kw">chat</span>:
+      <span class="kw">client</span>:
+        <span class="kw">enabled</span>: <span class="st">true</span>                                <span class="cm"># 是否自动装配 prototype ChatClient.Builder</span>
+        <span class="kw">tool-calling</span>:
+          <span class="kw">enabled</span>: <span class="st">true</span>                              <span class="cm"># false 会自动写入 toolCallingAdvisorAutoRegister(false)</span>
+          <span class="kw">advisor-order</span>: <span class="st">-2147483348</span>                 <span class="cm"># 默认 HIGHEST_PRECEDENCE + 300</span>
+        <span class="kw">observations</span>:
+          <span class="kw">log-prompt</span>: <span class="st">false</span>                          <span class="cm"># true 打印完整 Prompt（生产慎用，防敏感信息泄露）</span>
+          <span class="kw">log-completion</span>: <span class="st">false</span>
+    <span class="kw">tools</span>:
+      <span class="kw">throw-exception-on-error</span>: <span class="st">false</span>                <span class="cm"># true 则 ToolExecutionException 不转文本直接上抛</span>
+      <span class="kw">resolution</span>:
+        <span class="kw">fallback</span>:
+          <span class="kw">enabled</span>: <span class="st">false</span>                             <span class="cm"># 2.0.1+ 默认 false：禁止模型调用未附加到本次请求的工具</span>
+      <span class="kw">limits</span>:
+        <span class="kw">max-calls-per-tool-default</span>: <span class="st">40</span>               <span class="cm"># 单工具单轮上限，-1 表示不限</span>
+        <span class="kw">max-total-tool-calls</span>: <span class="st">150</span>                    <span class="cm"># 单轮全部工具总上限，-1 表示不限</span>
+        <span class="kw">on-limit-exceeded</span>: <span class="st">THROW</span>                     <span class="cm"># THROW | RETURN_ERROR_RESPONSE</span>
+        <span class="kw">max-calls-per-tool</span>:
+          <span class="kw">searchDocs</span>: <span class="st">10</span>                             <span class="cm"># 针对单个工具覆写上限</span>
+        <span class="kw">excluded-tools</span>: [<span class="st">getCurrentTime</span>]             <span class="cm"># 免除单工具上限（仍计入总上限）</span>
+      <span class="kw">observations</span>:
+        <span class="kw">include-content</span>: <span class="st">false</span>                       <span class="cm"># true 开启 ToolCallingContentObservationFilter</span></code></pre>
+        </div>
+
+        <div class="tab-panel" id="ext-pitfalls">
+          <div class="grid-2">
+            <div class="card">
+              <h4>1. 编译未加 <code>-parameters</code></h4>
+              <p><code>JsonSchemaGenerator</code> 与 <code>MethodToolCallback</code> 都依赖 <code>parameter.getName()</code>。若缺失该编译选项，Schema 参数变为 <code>arg0/arg1</code>，语义全失。</p>
+            </div>
+            <div class="card">
+              <h4>2. 同一 <code>CallResponseSpec</code> 读取两次</h4>
+              <p>如 <code>var spec = client.prompt().user("hi").call(); spec.content(); spec.chatResponse();</code> —— 第二次会因 <code>Deque</code> 已 pop 空抛出 <code>No CallAdvisors available</code>！需同时拿两者请用 <code>chatClientResponse()</code> 或 <code>responseEntity()</code>。</p>
+            </div>
+            <div class="card">
+              <h4>3. 声明 <code>ToolContext</code> 却没传值</h4>
+              <p>方法参数写了 <code>ToolContext</code>，但调用没配 <code>.toolContext(Map.of(...))</code> 或传了空 Map → <code>MethodToolCallback.validateToolContextSupport</code> 直接抛 <code>IllegalArgumentException</code>！</p>
+            </div>
+            <div class="card">
+              <h4>4. 链上重复注册 <code>ToolAdvisor</code></h4>
+              <p>既用默认自动注册，又自定义塞了 2 个 <code>ToolCallingAdvisor</code> → <code>validateSingleToolAdvisor()</code> 直接报 <code>IllegalStateException</code>。</p>
+            </div>
+            <div class="card">
+              <h4>5. 工具抛出 Checked Exception 以为会被模型看到</h4>
+              <p>默认 <code>alwaysThrow=false</code> 只把 <code>RuntimeException</code> 转错误文本！<code>IOException</code> 等 Checked 异常会被直接重抛中断请求。</p>
+            </div>
+            <div class="card">
+              <h4>6. 流式下继承 <code>BaseAdvisor</code> 在 <code>after()</code> 存聊天记录</h4>
+              <p>流式 <code>BaseAdvisor.after()</code> 只收到带 <code>finishReason</code> 的末片，不含前文内容！必须用 <code>ChatClientMessageAggregator</code>。</p>
+            </div>
+            <div class="card">
+              <h4>7. 期望 <code>returnDirect=true</code> 混合批次直返</h4>
+              <p>模型一轮同时调 2 个工具，只要有 1 个是 <code>returnDirect=false</code>，按 <code>AND</code> 逻辑整批都会回送模型。</p>
+            </div>
+            <div class="card">
+              <h4>8. 误以为模型返回多工具调用会并行执行</h4>
+              <p><code>DefaultToolCallingManager</code> 是串行 <code>for</code> 循环，若每个工具耗时 2s、调 5 个则共耗时 10s；且前 3 个产生副作用后第 4 个报错不会回滚。</p>
+            </div>
+            <div class="card">
+              <h4>9. 以为注册了 Bean 就能被模型任意调用</h4>
+              <p>Spring AI 2.0.1+ 默认 <code>resolutionFallbackEnabled=false</code>，必须通过 <code>.tools(...)</code> / <code>.defaultTools(...)</code> 附加到请求上才可执行。</p>
+            </div>
+            <div class="card">
+              <h4>10. 自定义 Advisor 里用成员变量存请求状态</h4>
+              <p><code>ChatClient.prompt()</code> 只拷贝集合容器，Advisor 实例是单例共享的！任何每请求状态必须放 <code>ChatClientRequest.context()</code> 或局部变量。</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. Mastery Checklist -->
+    <section class="chapter" id="sec-checklist">
+      <div class="chapter-header">
+        <div class="chapter-num">9</div>
+        <div>
+          <h2>Spring AI 深度掌握自测清单（支持本地持久化勾选）</h2>
+          <small>逐项自问能否合上文档口述出来，全部勾选即达到源码级掌握！</small>
+        </div>
+      </div>
+
+      <div id="checklistContainer"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+  // ========== 1. Theme Toggle ==========
+  const themeBtn = document.getElementById('themeBtn');
+  const savedTheme = localStorage.getItem('spring-ai-guide-theme') || 'light';
+  document.documentElement.setAttribute('data-theme', savedTheme);
+  themeBtn.textContent = savedTheme === 'dark' ? '☀️ 亮色' : '🌙 暗色';
+  themeBtn.addEventListener('click', () => {
+    const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('spring-ai-guide-theme', next);
+    themeBtn.textContent = next === 'dark' ? '☀️ 亮色' : '🌙 暗色';
+  });
+
+  // ========== 2. Generic Tabs ==========
+  document.querySelectorAll('.tabs').forEach(tabBox => {
+    const btns = tabBox.querySelectorAll('.tab-btn');
+    const panels = tabBox.querySelectorAll('.tab-panel');
+    btns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        btns.forEach(b => b.classList.remove('active'));
+        panels.forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        tabBox.querySelector('#' + btn.dataset.tab).classList.add('active');
+      });
+    });
+  });
+
+  // ========== 3. Tool 6-Stage Switcher ==========
+  const stageBtns = document.querySelectorAll('#toolStageBar .stage-pill');
+  const stagePanels = document.querySelectorAll('#toolStagePanels .stage-panel');
+  stageBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      stageBtns.forEach(b => b.classList.remove('active'));
+      stagePanels.forEach(p => p.style.display = 'none');
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.stage).style.display = 'block';
+    });
+  });
+
+  // ========== 4. Active Nav Tracking ==========
+  const navLinks = document.querySelectorAll('.nav-link');
+  const sections = Array.from(navLinks).map(l => document.querySelector(l.getAttribute('href'))).filter(Boolean);
+  window.addEventListener('scroll', () => {
+    let current = sections[0]?.id;
+    for (const sec of sections) {
+      if (sec.getBoundingClientRect().top <= 120) current = sec.id;
+    }
+    navLinks.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + current));
+  }, { passive: true });
+
+  // ========== 5. Live Search Filter ==========
+  const searchInput = document.getElementById('searchInput');
+  searchInput.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    document.querySelectorAll('section.chapter, .hero').forEach(sec => {
+      if (!q) {
+        sec.classList.remove('hidden-by-search');
+        return;
+      }
+      const match = sec.textContent.toLowerCase().includes(q);
+      sec.classList.toggle('hidden-by-search', !match);
+    });
+  });
+
+  // ========== 6. Interactive Trace Simulator ==========
+  const SCENARIOS = {
+    multiTool: {
+      nodes: [
+        { id: 'client', name: 'DefaultChatClient / Utils', meta: 'prompt() -> call() -> content()' },
+        { id: 'mem', name: 'MessageChatMemoryAdvisor', meta: 'order = HIGHEST + 200 (外层)' },
+        { id: 'toolAdv', name: 'ToolCallingAdvisor ★', meta: 'order = HIGHEST + 300 (循环大脑)', loop: true },
+        { id: 'logger', name: 'SimpleLoggerAdvisor', meta: 'order = 0 (下游，每轮重跑)' },
+        { id: 'modelAdv', name: 'ChatModelCallAdvisor', meta: 'order = LOWEST (链终点)' },
+        { id: 'openai', name: 'OpenAiChatModel (LLM API)', meta: '单轮请求 + 协议映射' },
+        { id: 'mgr', name: 'DefaultToolCallingManager', meta: '限额检查 + 串行反射调用' }
+      ],
+      steps: [
+        {
+          active: 'client', visited: [],
+          title: 'Step 1 · 构建 RequestSpec 与 Prompt 转换边界',
+          desc: '用户调用 client.prompt().user("查北京天气并算明天日期").tools(weatherTool, timeTool).call().content()。DefaultChatClientUtils 渲染模板，把 POJO 扫描生成的 MethodToolCallback 写入 ToolCallingChatOptions，并自动注册 ToolCallingAdvisor 组成有序 Deque。',
+          src: 'DefaultChatClient.java:1243 -> DefaultChatClientUtils.java:55',
+          data: `callAdvisors Deque (按 order 升序):
+  [Memory(+200), ToolCalling(+300), Logger(0), ChatModelCall(MAX)]
+Prompt.messages:
+  [UserMessage("查北京天气并算明天日期")]
+ToolCallingChatOptions.toolCallbacks:
+  ["getWeather", "getTomorrowDate"]`
+        },
+        {
+          active: 'mem', visited: ['client'],
+          title: 'Step 2 · 外层 MemoryAdvisor.before() 加载历史',
+          desc: 'chain.nextCall() pop 出 MessageChatMemoryAdvisor。从 ChatClientRequest.context 读取 CONVERSATION_ID，加载历史消息前置到 Prompt，并将当前 UserMessage 写入 ChatMemory，然后调用 chain.nextCall() 进入工具层。',
+          src: 'MessageChatMemoryAdvisor.java:85',
+          data: `Deque 剩余: [ToolCalling(+300), Logger(0), ChatModelCall(MAX)]
+Prompt.messages:
+  [...历史消息, UserMessage("查北京天气并算明天日期")]
+ChatMemory 已追加: UserMessage`
+        },
+        {
+          active: 'toolAdv', visited: ['client', 'mem'],
+          title: 'Step 3 · ToolCallingAdvisor 第 1 轮启动 & chain.copy(this)',
+          desc: '检测到 options 为 ToolCallingChatOptions，初始化 instructions 与 fullTurnHistory。执行 doBeforeCall 后，调用 chain.copy(this) 从 originalCallAdvisors 截取自身之后的节点重建子链，发起第 1 轮调用！',
+          src: 'ToolCallingAdvisor.java:166-187 -> DefaultAroundAdvisorChain.java:184',
+          data: `Round = 1
+新建下游子链副本 Deque:
+  [Logger(0), ChatModelCall(MAX)]  // 不含 Memory 和 ToolCalling！
+fullTurnHistory.size = 1`
+        },
+        {
+          active: 'logger', visited: ['client', 'mem', 'toolAdv'],
+          title: 'Step 4 · 下游 LoggerAdvisor 拦截第 1 轮请求',
+          desc: '由于 SimpleLoggerAdvisor 排在 ToolCallingAdvisor 之后，它在第 1 轮被执行，打印即将发送给模型的 Prompt 和工具列表。',
+          src: 'DefaultAroundAdvisorChain.java:108',
+          data: `子链 Deque 剩余: [ChatModelCall(MAX)]
+AI_ADVISOR Observation 已记录 SimpleLoggerAdvisor`
+        },
+        {
+          active: 'modelAdv', visited: ['client', 'mem', 'toolAdv', 'logger'],
+          title: 'Step 5 · 链终点 ChatModelCallAdvisor 调用 ChatModel',
+          desc: '到达 order=LOWEST_PRECEDENCE 终点。检查是否有结构化输出格式需注入，然后调用 chatModel.call(prompt)。不再调用 nextCall。',
+          src: 'ChatModelCallAdvisor.java:58',
+          data: `子链 Deque 剩余: [] (耗尽)
+即将进入 OpenAiChatModel.call(prompt)`
+        },
+        {
+          active: 'openai', visited: ['client', 'mem', 'toolAdv', 'logger', 'modelAdv'],
+          title: 'Step 6 · OpenAiChatModel 发送工具 Schema，收到 2 个 toolCalls',
+          desc: 'createRequest 调用 toolCallingManager.resolveToolDefinitions() 把 2 个工具的 JSON Schema 写入请求体发给 OpenAI。模型决定调用工具，返回 finishReason="tool_calls"。OpenAiChatModel 直接映射返回，不执行本地方法！',
+          src: 'OpenAiChatModel.java:968 & 428',
+          data: `ChatResponse (Round 1):
+  AssistantMessage {
+    text: "",
+    toolCalls: [
+      { id: "call_1", name: "getWeather", args: '{"city":"Beijing"}' },
+      { id: "call_2", name: "getTomorrowDate", args: '{}' }
+    ]
+  }
+  usage: { prompt: 210, completion: 42 }`
+        },
+        {
+          active: 'mgr', visited: ['client', 'mem', 'toolAdv', 'logger', 'modelAdv', 'openai'],
+          title: 'Step 7 · Manager 限额检查 & 串行反射执行 2 个工具',
+          desc: 'ToolCallingAdvisor 累加 Round 1 usage，判定 hasToolCalls()==true，委托 DefaultToolCallingManager.executeToolCalls()。按 last UserMessage 统计次数未超限，精确匹配 ToolCallback，串行反射执行 2 个 Java 方法，计算 returnDirect = false && false = false！',
+          src: 'DefaultToolCallingManager.java:189-378 -> MethodToolCallback.java:111',
+          data: `串行执行完成:
+  1) getWeather("Beijing")  -> '{"temp":22,"cond":"Sunny"}'
+  2) getTomorrowDate()      -> '"2026-11-29"'
+ToolExecutionResult:
+  returnDirect = false
+  conversationHistory = [
+    UserMessage("查北京天气并算明天日期"),
+    AssistantMessage(toolCalls=[call_1, call_2]),
+    ToolResponseMessage([
+      { id:"call_1", name:"getWeather", data:'{"temp":22,"cond":"Sunny"}' },
+      { id:"call_2", name:"getTomorrowDate", data:'"2026-11-29"' }
+    ])
+  ]`
+        },
+        {
+          active: 'toolAdv', visited: ['client', 'mem', 'logger', 'modelAdv', 'openai', 'mgr'],
+          title: 'Step 8 · 第 2 轮循环：再次 chain.copy(this) 回传工具结果',
+          desc: '因为 returnDirect=false，更新 fullTurnHistory 与 instructions 后继续 do...while。再次调用 chain.copy(this) 生成全新的下游子链 [Logger, ChatModelCall]，把包含 tool_call_id 结果的消息发给模型！',
+          src: 'ToolCallingAdvisor.java:187',
+          data: `Round = 2
+再次新建下游子链副本 Deque: [Logger(0), ChatModelCall(MAX)]
+Prompt.messages 包含 3 条:
+  [User, Assistant(toolCalls), ToolResponse(call_1, call_2)]`
+        },
+        {
+          active: 'openai', visited: ['client', 'mem', 'toolAdv', 'logger', 'modelAdv', 'mgr'],
+          title: 'Step 9 · 第 2 轮模型结合工具结果生成最终自然语言回答',
+          desc: 'OpenAiChatModel 将 ToolResponseMessage 还原为 2 条 role="tool" + tool_call_id 消息发给模型。模型不再请求工具，返回最终文本回答，finishReason="stop"。',
+          src: 'OpenAiChatModel.java:781',
+          data: `ChatResponse (Round 2):
+  AssistantMessage {
+    text: "明天是2026年11月29日，北京当前晴天22℃。",
+    toolCalls: []
+  }
+  usage: { prompt: 340, completion: 28 }`
+        },
+        {
+          active: 'toolAdv', visited: ['client', 'mem', 'logger', 'modelAdv', 'openai', 'mgr'],
+          title: 'Step 10 · 退出循环并汇总多轮累计 Token 用量',
+          desc: 'isToolCall == false 退出 do...while！UsageAccumulator 把 Round 1 + Round 2 用量合并写回响应（prompt: 550, completion: 70），调用 doFinalizeLoop 返回给外层。',
+          src: 'ToolCallingAdvisor.java:241',
+          data: `Accumulated Usage:
+  promptTokens     = 210 + 340 = 550
+  completionTokens = 42 + 28 = 70
+  totalTokens      = 620`
+        },
+        {
+          active: 'mem', visited: ['client', 'toolAdv', 'logger', 'modelAdv', 'openai', 'mgr'],
+          title: 'Step 11 · 外层 MemoryAdvisor.after() 保存最终回答',
+          desc: '控制权返回到外层 MessageChatMemoryAdvisor.after()，仅将最终 AssistantMessage 写入 ChatMemory（不写入中间的工具请求和工具原始 JSON）。最终 content() 返回纯文本！',
+          src: 'MessageChatMemoryAdvisor.java:155',
+          data: `ChatMemory 最终记录:
+  [UserMessage("查北京天气并算明天日期"),
+   AssistantMessage("明天是2026年11月29日，北京当前晴天22℃。")]
+✅ 全链路完成！`
+        }
+      ]
+    },
+
+    returnDirect: {
+      nodes: [
+        { id: 'toolAdv', name: 'ToolCallingAdvisor ★', meta: 'do-while 工具循环', loop: true },
+        { id: 'openai', name: 'OpenAiChatModel', meta: 'Round 1 返回工具调用' },
+        { id: 'mgr', name: 'DefaultToolCallingManager', meta: '计算批次 returnDirect (AND)' },
+        { id: 'result', name: '返回给调用方 / 继续 Round 2', meta: '决策分叉点' }
+      ],
+      steps: [
+        {
+          active: 'openai', visited: [],
+          title: 'Step 1 · 模型一次性请求两个工具',
+          desc: '假设工具 A 标注 @Tool(returnDirect = true)（例如直接返回报表 JSON），工具 B 标注 @Tool(returnDirect = false)。我们同时看「单工具全 true」和「混合批次 true+false」的区别。',
+          src: 'Tool.java:64',
+          data: `模型返回 toolCalls:
+  Case 1 (单工具/全true): [exportReport(returnDirect=true)]
+  Case 2 (混合批次):      [exportReport(true), getUserName(false)]`
+        },
+        {
+          active: 'mgr', visited: ['openai'],
+          title: 'Step 2 · Manager 执行完整批次并执行逻辑与 (&&)',
+          desc: 'DefaultToolCallingManager 不会因为第一个工具 returnDirect=true 就提前 break for 循环！它会把本批全部工具执行完，并计算 returnDirect = returnDirect && current。',
+          src: 'DefaultToolCallingManager.java:322-327',
+          data: `Case 1 计算: null -> true                 => returnDirect = TRUE
+Case 2 计算: null -> true -> true && false => returnDirect = FALSE`
+        },
+        {
+          active: 'toolAdv', visited: ['openai', 'mgr'],
+          title: 'Step 3 · ToolCallingAdvisor 依据 returnDirect 分叉',
+          desc: '在 Case 1 (true) 中，不再发起第 2 轮大模型调用（省 Token、省延迟、防模型篡改原文！），调用 ToolExecutionResult.buildGenerations() 直接把每个 ToolResponse 转为 AssistantMessage + finishReason="returnDirect" 并 break！在 Case 2 (false) 中则必须进入 Round 2。',
+          src: 'ToolCallingAdvisor.java:219-232 -> ToolExecutionResult.java:67',
+          data: `Case 1 (直返 Generation):
+  AssistantMessage(text = toolResponse.responseData())
+  metadata = {
+    finishReason: "returnDirect",
+    toolId: "call_1",
+    toolName: "exportReport"
+  }
+Case 2: 继续发起 Round 2 LLM 请求！`
+        },
+        {
+          active: 'result', visited: ['openai', 'mgr', 'toolAdv'],
+          title: 'Step 4 · 调用方收到结果（注意 Usage 仍正确汇总）',
+          desc: '无论直返还是经过 Round 2，退出循环前都会执行 usageAccumulator.applyAccumulatedUsage()，调用方直接拿到最终文本或 JSON。',
+          src: 'ToolCallingAdvisor.java:241',
+          data: `注意：returnDirect=true 只跳过“把工具结果再次交给模型润色”这一步，
+并不会跳过第 1 轮模型决策和本地工具执行！`
+        }
+      ]
+    },
+
+    streamTool: {
+      nodes: [
+        { id: 'streamSpec', name: 'DefaultStreamResponseSpec', meta: 'Flux.deferContextual 订阅触发' },
+        { id: 'toolAdv', name: 'ToolCallingAdvisor.adviseStream ★', meta: 'Aggregator + concatWith + filter', loop: true },
+        { id: 'openai', name: 'OpenAiChatModel.internalStream', meta: 'AsyncStreamResponse + ChunkMerger' },
+        { id: 'elastic', name: 'boundedElastic + ReactiveContextHolder', meta: '阻塞工具隔离 & 观测桥接' },
+        { id: 'downstream', name: '前端 SSE 订阅者', meta: '逐 token 实时渲染' }
+      ],
+      steps: [
+        {
+          active: 'streamSpec', visited: [],
+          title: 'Step 1 · 订阅触发，传播 Reactor Observation Context',
+          desc: '调用 stream().content() 时未发请求，直到 WebFlux/订阅者 subscribe()，才进入 Flux.deferContextual，把父 Observation 写入 Reactor Context 并调用 advisorChain.nextStream()。',
+          src: 'DefaultChatClient.java:723-757',
+          data: `Reactor Context:
+  { ObservationThreadLocalAccessor.KEY: ChatClientObservation }`
+        },
+        {
+          active: 'openai', visited: ['streamSpec', 'toolAdv'],
+          title: 'Step 2 · SSE 分片到达，ChunkMerger 缓冲拼装工具参数',
+          desc: 'OpenAI 异步 SSE 推送碎片 chunk：{"ci -> ty":"Sha -> nghai"}。ChunkMerger.hasToolCall 置 isInsideTool=true，bufferUntil 等待 FinishReason.TOOL_CALLS，按 (choice.index, toolCall.index) 合并为完整参数 JSON 后才发射给上层！',
+          src: 'OpenAiChatModel.java:365-376 & 1283-1370',
+          data: `原始 SSE chunks (被缓冲):
+  delta[0]: { index:0, id:"call_9", name:"getWeather", args:'{"ci' }
+  delta[1]: { index:0, id:"", args:'ty":"Shanghai"}' }
+  delta[2]: { finish_reason: "tool_calls" }
+合并输出 1 条完整 ChatCompletion -> ChatResponse`
+        },
+        {
+          active: 'toolAdv', visited: ['streamSpec', 'openai'],
+          title: 'Step 3 · 旁路聚合完成，外层 filter 隐藏工具调用块',
+          desc: 'ChatClientMessageAggregator 捕获完整响应存入 aggregatedResponseRef；同时外层 .filter(ccr -> !isToolCallResponse(...)) 拦截该块，前端不会看到乱码或空工具块。第 1 轮 Flux 正常 onComplete，触发 .concatWith(Flux.defer(...))！',
+          src: 'ToolCallingAdvisor.java:345-351',
+          data: `aggregatedResponseRef.get() -> 含完整 ToolCall("getWeather", '{"city":"Shanghai"}')
+前端此时未收到工具调用噪声块`
+        },
+        {
+          active: 'elastic', visited: ['streamSpec', 'openai', 'toolAdv'],
+          title: 'Step 4 · 切到 boundedElastic 线程 + 桥接 Context 执行工具',
+          desc: '因为 ToolCallback.call() 是阻塞同步方法，handleToolCallRecursion 使用 .subscribeOn(Schedulers.boundedElastic()) 离开 Netty IO 线程；并在 try/finally 中通过 ToolCallReactiveContextHolder 将 Reactor Context 桥接给 Manager（保持 Micrometer 链路和 AsyncMcpToolCallback 上下文）！',
+          src: 'ToolCallingAdvisor.java:393-437',
+          data: `Thread: boundedElastic-1
+ToolCallReactiveContextHolder.setContext(ctx)
+-> toolCallingManager.executeToolCalls(...)
+finally -> ToolCallReactiveContextHolder.clearContext() // 防线程复用污染！`
+        },
+        {
+          active: 'downstream', visited: ['streamSpec', 'openai', 'toolAdv', 'elastic'],
+          title: 'Step 5 · 递归 internalStream 续接同一条 Flux 实时流式输出',
+          desc: '工具执行完后，递归返回 internalStream(...) 发起第 2 轮流式模型调用！第 2 轮的普通文本 token（"上海" → "今天" → "多云 24℃"）直接穿透 filter 实时推送给前端，最后一条 chunk 自动带上前两轮累加的 Usage！',
+          src: 'ToolCallingAdvisor.java:433 & 382',
+          data: `下游 Flux 依次收到:
+  "上海" -> "今天" -> "多云" -> " 24℃" -> [onComplete]
+全程对调用方透明，表现为一条连续的 Flux<String>！`
+        }
+      ]
+    },
+
+    innerMemory: {
+      nodes: [
+        { id: 'build', name: 'autoRegisterToolCallingAdvisor()', meta: '自动探测下游 MemoryAdvisor' },
+        { id: 'toolAdv', name: 'ToolCallingAdvisor ★', meta: 'order = HIGHEST + 300 (外层)', loop: true },
+        { id: 'mem', name: 'MessageChatMemoryAdvisor', meta: 'order = HIGHEST + 500 (内层!)' },
+        { id: 'mgr', name: 'DefaultToolCallingManager', meta: '仍用完整 fullTurnHistory 计数' }
+      ],
+      steps: [
+        {
+          active: 'build', visited: [],
+          title: 'Step 1 · 自动探测到下游 MemoryAdvisor，智能关闭内部历史转发',
+          desc: '用户把 MessageChatMemoryAdvisor 的 order 调大为 HIGHEST+500（大于 ToolCallingAdvisor 的 +300），希望把工具调用过程也记入 ChatMemory。DefaultChatClient 在构建链时自动检测，把 ToolCallingAdvisor.conversationHistoryEnabled 设为 false！',
+          src: 'DefaultChatClient.java:1311-1317',
+          data: `hasDownstreamMemoryAdvisor = true (500 > 300)
+toolCallingAdvisorBuilder.copy()
+  .conversationHistoryEnabled(false)
+  .build()`
+        },
+        {
+          active: 'mem', visited: ['build', 'toolAdv'],
+          title: 'Step 2 · Round 1 经过内层 MemoryAdvisor，记录 User 和 Assistant(toolCalls)',
+          desc: 'Round 1 请求经过内层 MemoryAdvisor.before() 写入 UserMessage；模型返回 AssistantMessage(toolCalls) 后，经过 MemoryAdvisor.after() 把工具调用请求完整持久化进 ChatMemory！',
+          src: 'MessageChatMemoryAdvisor.java:121 & 155',
+          data: `ChatMemory 当前内容:
+  [UserMessage, AssistantMessage(toolCalls=[call_1])]`
+        },
+        {
+          active: 'toolAdv', visited: ['build', 'mem'],
+          title: 'Step 3 · 工具执行后，doGetNextInstructions 裁剪转发消息但保留 fullTurnHistory',
+          desc: '因为 conversationHistoryEnabled==false，ToolCallingAdvisor 只向下游发送 [SystemMessage, 最新 ToolResponseMessage]，防止和内层 MemoryAdvisor 拼出来的历史重复！同时它内部仍维护完整的 fullTurnHistory 传给 Manager！',
+          src: 'ToolCallingAdvisor.java:248-256',
+          data: `instructions (发给下游 MemoryAdvisor):
+  [SystemMessage, ToolResponseMessage(call_1)]
+fullTurnHistory (专门留给 ToolCallingManager):
+  [SystemMessage, UserMessage, Assistant(call_1), ToolResponse(call_1)]`
+        },
+        {
+          active: 'mgr', visited: ['build', 'toolAdv', 'mem'],
+          title: 'Step 4 · Round 2 内层 Memory 补齐完整历史 + Manager 限额精准无误',
+          desc: 'Round 2 进入内层 MemoryAdvisor.before()：取出 [User, Assistant(call_1)]，拼上最新 ToolResponseMessage，并调用 getLastUserOrToolResponseMessage() 将 ToolResponseMessage 也写入 ChatMemory！若后续还有 Round 3 工具调用，Manager 依然靠 fullTurnHistory 精准计数！',
+          src: 'MessageChatMemoryAdvisor.java:121 & ToolCallLimits.java:81',
+          data: `ChatMemory 完整审计链路:
+  1. UserMessage
+  2. AssistantMessage (toolCalls)
+  3. ToolResponseMessage (toolResult)
+  4. AssistantMessage (最终回答)
+✅ 无重复消息，且限额统计 100% 准确！`
+        }
+      ]
+    }
+  };
+
+  let curScKey = 'multiTool';
+  let curStepIdx = 0;
+  let playTimer = null;
+
+  const simNodesEl = document.getElementById('simNodes');
+  const simStepTitleEl = document.getElementById('simStepTitle');
+  const simStepDescEl = document.getElementById('simStepDesc');
+  const simSourceLocEl = document.getElementById('simSourceLoc');
+  const simDataSnapshotEl = document.getElementById('simDataSnapshot');
+  const simProgressEl = document.getElementById('simProgress');
+  const simPrevBtn = document.getElementById('simPrev');
+  const simNextBtn = document.getElementById('simNext');
+  const simPlayBtn = document.getElementById('simPlay');
+
+  function stopAutoPlay() {
+    if (playTimer) {
+      clearInterval(playTimer);
+      playTimer = null;
+      simPlayBtn.textContent = '▶ 自动播放';
+    }
+  }
+
+  function renderSim() {
+    const sc = SCENARIOS[curScKey];
+    const step = sc.steps[curStepIdx];
+    simNodesEl.innerHTML = sc.nodes.map(n => {
+      const cls = ['pipe-node'];
+      if (n.loop) cls.push('loop-node');
+      if (n.id === step.active) cls.push('active');
+      else if (step.visited.includes(n.id)) cls.push('visited');
+      return `<div class="${cls.join(' ')}">
+        <div><strong>${n.name}</strong><div class="node-meta">${n.meta}</div></div>
+        <div>${n.id === step.active ? '<span class="pill pill-green">执行中</span>' : (step.visited.includes(n.id) ? '<span class="pill pill-blue">已流经</span>' : '')}</div>
+      </div>`;
+    }).join('');
+
+    simStepTitleEl.textContent = step.title;
+    simStepDescEl.textContent = step.desc;
+    simSourceLocEl.textContent = '📍 源码定位：' + step.src;
+    simDataSnapshotEl.textContent = step.data;
+    simProgressEl.textContent = `STEP ${curStepIdx + 1} / ${sc.steps.length}`;
+    simPrevBtn.disabled = curStepIdx === 0;
+    simNextBtn.disabled = curStepIdx === sc.steps.length - 1;
+  }
+
+  document.querySelectorAll('#simScenarios .btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      stopAutoPlay();
+      document.querySelectorAll('#simScenarios .btn').forEach(b => b.classList.remove('active-scenario'));
+      btn.classList.add('active-scenario');
+      curScKey = btn.dataset.sc;
+      curStepIdx = 0;
+      renderSim();
+    });
+  });
+
+  simPrevBtn.addEventListener('click', () => { stopAutoPlay(); if (curStepIdx > 0) { curStepIdx--; renderSim(); } });
+  simNextBtn.addEventListener('click', () => { stopAutoPlay(); if (curStepIdx < SCENARIOS[curScKey].steps.length - 1) { curStepIdx++; renderSim(); } });
+  document.getElementById('simReset').addEventListener('click', () => { stopAutoPlay(); curStepIdx = 0; renderSim(); });
+  simPlayBtn.addEventListener('click', () => {
+    if (playTimer) { stopAutoPlay(); return; }
+    if (curStepIdx >= SCENARIOS[curScKey].steps.length - 1) curStepIdx = 0;
+    renderSim();
+    simPlayBtn.textContent = '⏸ 暂停';
+    playTimer = setInterval(() => {
+      if (curStepIdx < SCENARIOS[curScKey].steps.length - 1) {
+        curStepIdx++;
+        renderSim();
+      } else {
+        stopAutoPlay();
+      }
+    }, 2400);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (document.activeElement === searchInput) return;
+    if (e.key === 'ArrowRight' && curStepIdx < SCENARIOS[curScKey].steps.length - 1) {
+      stopAutoPlay(); curStepIdx++; renderSim();
+    } else if (e.key === 'ArrowLeft' && curStepIdx > 0) {
+      stopAutoPlay(); curStepIdx--; renderSim();
+    }
+  });
+  renderSim();
+
+  // ========== 7. Mastery Checklist with localStorage ==========
+  const CHECKLIST_ITEMS = [
+    { id: 'c1', title: '理解 ChatClient.Builder 为什么是 prototype 作用域', desc: '以及 DefaultChatClient.prompt() 浅拷贝集合容器、克隆 OptionsBuilder 但共享 Advisor 实例的并发边界。' },
+    { id: 'c2', title: '能说出 DefaultChatClientUtils.toChatClientRequest 的消息顺序与选项合并规则', desc: 'System -> History(不二次渲染) -> User，以及为什么从 chatModel.getOptions().mutate() 派生 Builder。' },
+    { id: 'c3', title: '分清三套 Map 的隔离边界', desc: 'userParams/systemParams、advisorParams(进入 Request.context)、toolContext(仅本地工具执行，不发给模型)。' },
+    { id: 'c4', title: '掌握 DefaultAroundAdvisorChain 双队列与一次性游标机制', desc: '理解为什么同一 CallResponseSpec 不可读取两次，以及 CallAdvisor / StreamAdvisor 各自按 order 升序排序。' },
+    { id: 'c5', title: '透彻理解 chain.copy(this) 递归机制', desc: '如何从 original*Advisors 截取下游子链反复触发模型调用，而不会把外层或自身卷入死循环。' },
+    { id: 'c6', title: '避开流式 BaseAdvisor.after() 的常见陷阱', desc: '明白它仅在 onFinishReason 片段触发而非整段回答，需要完整文本必须用 ChatClientMessageAggregator。' },
+    { id: 'c7', title: '讲清 MemoryAdvisor 放在 ToolCallingAdvisor 外层 vs 内层的机制差异', desc: '默认 +200 vs +300；放在内层时自动关闭 conversationHistoryEnabled，但仍保留 fullTurnHistory 计数。' },
+    { id: 'c8', title: '完整串联工具注册、AOP 代理扫描与延迟展开流程', desc: 'POJO 经 MethodToolCallbackProvider 立即扫描（保留代理对象），ToolCallbackProvider 延迟到构建请求时展开，MCP 在自动配置中被排除。' },
+    { id: 'c9', title: '掌握 JsonSchemaGenerator 的 5 大细节', desc: '-parameters 保留参数名、默认 required=true、自动剔除 ToolContext、$defs 提升、additionalProperties:false。' },
+    { id: 'c10', title: '理解流式工具调用中 ChunkMerger 与 boundedElastic 的协作', desc: '按 (choice.index, toolCall.index) 合并 JSON 参数碎片，用 concatWith 接力，在 boundedElastic 上经 ToolCallReactiveContextHolder 执行阻塞工具。' },
+    { id: 'c11', title: '熟悉 DefaultToolCallingManager 的安全、限额与 returnDirect 规则', desc: 'resolutionFallbackEnabled 默认 false；按 last UserMessage 无状态计数(40/150)；同批工具串行执行且 returnDirect 做逻辑与(AND)。' },
+    { id: 'c12', title: '吃透 MethodToolCallback 反射调用与异常处理矩阵', desc: '泛型参数精准反序列化、ToolContext 非空校验、RuntimeException 默认转文本给模型而 Checked Exception/白名单异常直接上抛。' }
+  ];
+
+  const STORAGE_KEY = 'spring-ai-21-mastery-checklist';
+  let checkedSet = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'));
+
+  function renderChecklist() {
+    const container = document.getElementById('checklistContainer');
+    container.innerHTML = CHECKLIST_ITEMS.map(item => {
+      const isChecked = checkedSet.has(item.id);
+      return `<label class="checklist-item ${isChecked ? 'checked' : ''}">
+        <input type="checkbox" data-id="${item.id}" ${isChecked ? 'checked' : ''} />
+        <div>
+          <span class="cl-title">${item.title}</span>
+          <span class="cl-desc">${item.desc}</span>
+        </div>
+      </label>`;
+    }).join('');
+
+    container.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        if (cb.checked) checkedSet.add(cb.dataset.id);
+        else checkedSet.delete(cb.dataset.id);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify([...checkedSet]));
+        renderChecklist();
+      });
+    });
+
+    const done = checkedSet.size;
+    const total = CHECKLIST_ITEMS.length;
+    document.getElementById('progressText').textContent = `${done} / ${total}`;
+    document.getElementById('progressFill').style.width = `${Math.round((done / total) * 100)}%`;
+  }
+  renderChecklist();
+</script>
+</body>
+</html>

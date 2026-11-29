@@ -112,7 +112,7 @@ public class DefaultChatClientBuilder implements Builder {
 		Assert.notNull(observationRegistry, "the " + ObservationRegistry.class.getName() + " must be non-null");
 
 		// 未传入工具Advisor构建器时，为手工创建的客户端提供默认ToolCallingManager和同一个观测注册表。
-		// 调用方或Spring容器传入构建器时，沿用其中配置的管理器。
+		// 调用方或Spring容器传入构建器时，沿用其中配置的管理器。其实默认是调用DefaultToolCallingManager的build方法
 		toolCallingAdvisorBuilder = Objects.requireNonNullElse(
 				toolCallingAdvisorBuilder,
 				ToolCallingAdvisor.builder().toolCallingManager(ToolCallingManager.builder().observationRegistry(observationRegistry).build()));

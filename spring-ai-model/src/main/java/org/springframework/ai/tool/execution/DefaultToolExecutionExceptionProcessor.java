@@ -60,18 +60,20 @@ public class DefaultToolExecutionExceptionProcessor implements ToolExecutionExce
 		Throwable cause = exception.getCause();
 		if (cause instanceof RuntimeException runtimeException) {
 			if (this.rethrownExceptions.stream().anyMatch(rethrown -> rethrown.isAssignableFrom(cause.getClass()))) {
+				// 如果异常类为rethrownExceptions中设置的就直接抛出异常
 				throw runtimeException;
 			}
-		}
-		else {
-			// If the cause is not a RuntimeException (e.g., IOException,
-			// OutOfMemoryError), rethrow the tool exception.
+		} else {
+			// If the cause is not a RuntimeException (e.g., IOException, OutOfMemoryError), rethrow the tool exception.
+			// 如果该异常不是RuntimeException异常也直接抛出异常
 			throw exception;
 		}
 
 		if (this.alwaysThrow) {
+			// 再其次如果允许抛出异常才抛出异常
 			throw exception;
 		}
+		// 如果alwaysThrow为false，允许普通工具运行时失败转成结果文本，并非吞掉所有异常
 		String message = exception.getMessage();
 		if (message == null || message.isBlank()) {
 			message = "Exception occurred in tool: " + exception.getToolDefinition().name() + " ("
@@ -81,6 +83,7 @@ public class DefaultToolExecutionExceptionProcessor implements ToolExecutionExce
 			logger.debug("Exception thrown by tool: " + exception.getToolDefinition().name() + ". Message: " + message,
 					exception);
 		}
+		// 返回异常的信息
 		return message;
 	}
 
@@ -100,6 +103,7 @@ public class DefaultToolExecutionExceptionProcessor implements ToolExecutionExce
 		 * @return the builder instance
 		 */
 		public Builder alwaysThrow(boolean alwaysThrow) {
+			// 默认值为false，允许普通工具运行时失败转成结果文本，并非吞掉所有异常
 			this.alwaysThrow = alwaysThrow;
 			return this;
 		}

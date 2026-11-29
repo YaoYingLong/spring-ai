@@ -64,10 +64,12 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 
 	private static final ChatClientMessageAggregator CHAT_CLIENT_MESSAGE_AGGREGATOR = new ChatClientMessageAggregator();
 
+	// 1. 双视图结构：original* 保存完整不可变拓扑；Deque 保存“当前尚未执行”的游标队列
 	private final List<CallAdvisor> originalCallAdvisors;
 
 	private final List<StreamAdvisor> originalStreamAdvisors;
 
+	// ConcurrentLinkedDeque，按 order 升序排列
 	private final Deque<CallAdvisor> callAdvisors;
 
 	private final Deque<StreamAdvisor> streamAdvisors;
@@ -77,7 +79,7 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 	private final AdvisorObservationConvention observationConvention;
 
 	DefaultAroundAdvisorChain(ObservationRegistry observationRegistry, Deque<CallAdvisor> callAdvisors,
-			Deque<StreamAdvisor> streamAdvisors, @Nullable AdvisorObservationConvention observationConvention) {
+							  Deque<StreamAdvisor> streamAdvisors, @Nullable AdvisorObservationConvention observationConvention) {
 
 		Assert.notNull(observationRegistry, "the observationRegistry must be non-null");
 		Assert.notNull(callAdvisors, "the callAdvisors must be non-null");
@@ -104,24 +106,28 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 			throw new IllegalStateException("No CallAdvisors available to execute");
 		}
 
-		// 当前节点在执行前出队。传给adviseCall的this已指向下一个待执行节点。
+		// 一次性游标消费：执行前先 pop() 出队！传给adviseCall的this已指向下一个待执行节点。
 		var advisor = this.callAdvisors.pop();
 
 		var observationContext = AdvisorObservationContext.builder()
-			.advisorName(advisor.getName())
-			.chatClientRequest(chatClientRequest)
-			.order(advisor.getOrder())
-			.build();
+				.advisorName(advisor.getName())
+				.chatClientRequest(chatClientRequest)
+				.order(advisor.getOrder())
+				.build();
 
+		// 自动为每个节点包一层 AI_ADVISOR Observation，再进入具体 Advisor.adviseCall()
 		return AdvisorObservationDocumentation.AI_ADVISOR
-			.observation(this.observationConvention, DEFAULT_OBSERVATION_CONVENTION, () -> observationContext,
-					this.observationRegistry)
-			.observe(() -> {
-				// Advisor可修改请求后调用nextCall继续，也可直接返回响应以结束本次链式调用。
-				var chatClientResponse = advisor.adviseCall(chatClientRequest, this);
-				observationContext.setChatClientResponse(chatClientResponse);
-				return chatClientResponse;
-			});
+				.observation(
+						this.observationConvention,
+						DEFAULT_OBSERVATION_CONVENTION,
+						() -> observationContext,
+						this.observationRegistry)
+				.observe(() -> {
+					// Advisor可修改请求后调用nextCall继续，也可直接返回响应以结束本次链式调用。
+					var chatClientResponse = advisor.adviseCall(chatClientRequest, this);
+					observationContext.setChatClientResponse(chatClientResponse);
+					return chatClientResponse;
+				});
 	}
 
 	@Override
@@ -137,10 +143,10 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 			var advisor = this.streamAdvisors.pop();
 
 			AdvisorObservationContext observationContext = AdvisorObservationContext.builder()
-				.advisorName(advisor.getName())
-				.chatClientRequest(chatClientRequest)
-				.order(advisor.getOrder())
-				.build();
+					.advisorName(advisor.getName())
+					.chatClientRequest(chatClientRequest)
+					.order(advisor.getOrder())
+					.build();
 
 			var observation = AdvisorObservationDocumentation.AI_ADVISOR.observation(this.observationConvention,
 					DEFAULT_OBSERVATION_CONVENTION, () -> observationContext, this.observationRegistry);
@@ -171,6 +177,9 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 		});
 	}
 
+	/**
+	 * ToolCallingAdvisor每轮循环调用chain.copy(this)截取subList(indexOf(this) + 1, size)
+	 */
 	@Override
 	public CallAdvisorChain copy(CallAdvisor after) {
 		return this.copyAdvisorsAfter(this.getCallAdvisors(), after);
@@ -181,6 +190,7 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 		return this.copyAdvisorsAfter(this.getStreamAdvisors(), after);
 	}
 
+	// 循环/重试的基石：从不可变的originalCallAdvisors切片，重建after之后的崭新下游链！
 	private DefaultAroundAdvisorChain copyAdvisorsAfter(List<? extends Advisor> advisors, Advisor after) {
 
 		// 在原始列表中定位当前Advisor，用其后的节点创建新队列。
@@ -197,9 +207,10 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 		var remainingStreamAdvisors = advisors.subList(afterAdvisorIndex + 1, advisors.size());
 
 		return DefaultAroundAdvisorChain.builder(this.getObservationRegistry())
-			.observationConvention(this.observationConvention)
-			.pushAll(remainingStreamAdvisors)
-			.build();
+				.observationConvention(this.observationConvention)
+				// 复用原Advisor实例，但拥有全新的未消费Deque！
+				.pushAll(remainingStreamAdvisors)
+				.build();
 	}
 
 	@Override
@@ -222,8 +233,8 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 		LinkedHashSet<Advisor> all = new LinkedHashSet<>(this.originalCallAdvisors);
 		all.addAll(this.originalStreamAdvisors);
 		return DefaultAroundAdvisorChain.builder(this.observationRegistry)
-			.observationConvention(this.observationConvention)
-			.pushAll(new ArrayList<>(all));
+				.observationConvention(this.observationConvention)
+				.pushAll(new ArrayList<>(all));
 	}
 
 	public static final class Builder implements BaseAdvisorChain.Builder<Builder> {
@@ -258,18 +269,18 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 			if (!CollectionUtils.isEmpty(advisors)) {
 				// 同一对象可以同时实现两个接口并进入两条链；两条链分别排序和消费。
 				List<CallAdvisor> callAroundAdvisorList = advisors.stream()
-					.filter(a -> a instanceof CallAdvisor)
-					.map(a -> (CallAdvisor) a)
-					.toList();
+						.filter(a -> a instanceof CallAdvisor)
+						.map(a -> (CallAdvisor) a)
+						.toList();
 
 				if (!CollectionUtils.isEmpty(callAroundAdvisorList)) {
 					callAroundAdvisorList.forEach(this.callAdvisors::push);
 				}
 
 				List<StreamAdvisor> streamAroundAdvisorList = advisors.stream()
-					.filter(a -> a instanceof StreamAdvisor)
-					.map(a -> (StreamAdvisor) a)
-					.toList();
+						.filter(a -> a instanceof StreamAdvisor)
+						.map(a -> (StreamAdvisor) a)
+						.toList();
 
 				if (!CollectionUtils.isEmpty(streamAroundAdvisorList)) {
 					streamAroundAdvisorList.forEach(this.streamAdvisors::push);
@@ -284,7 +295,7 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 		 * (Re)orders the advisors in priority order based on their Ordered attribute.
 		 */
 		private void reOrder() {
-			// 按 Ordered 数值升序执行；不要把 pushAll 的传入顺序当成不同 order 节点的执行顺序。
+			// 按Ordered数值升序执行；不要把pushAll的传入顺序当成不同order节点的执行顺序。
 			ArrayList<CallAdvisor> callAdvisors = new ArrayList<>(this.callAdvisors);
 			OrderComparator.sort(callAdvisors);
 			this.callAdvisors.clear();

@@ -43,10 +43,14 @@ public class StaticToolCallbackResolver implements ToolCallbackResolver {
 		Assert.notNull(toolCallbacks, "toolCallbacks cannot be null");
 		Assert.noNullElements(toolCallbacks, "toolCallbacks cannot contain null elements");
 
+		// 以工具名称为key添加到toolCallbacks中
 		toolCallbacks
 			.forEach(toolCallback -> this.toolCallbacks.put(toolCallback.getToolDefinition().name(), toolCallback));
 	}
 
+	/**
+	 * 通过工具的名称获取对应的ToolCallback
+	 */
 	@Override
 	public @Nullable ToolCallback resolve(String toolName) {
 		Assert.hasText(toolName, "toolName cannot be null or empty");

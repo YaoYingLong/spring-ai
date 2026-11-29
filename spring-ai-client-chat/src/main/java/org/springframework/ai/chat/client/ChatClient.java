@@ -150,10 +150,13 @@ public interface ChatClient {
 				toolCallingAdvisorBuilder);
 	}
 
+	// 默认实现为DefaultChatClient的prompt
 	ChatClientRequestSpec prompt();
 
+	// 默认实现为DefaultChatClient的prompt
 	ChatClientRequestSpec prompt(String content);
 
+	// 默认实现为DefaultChatClient的prompt
 	ChatClientRequestSpec prompt(Prompt prompt);
 
 	/**
@@ -165,14 +168,19 @@ public interface ChatClient {
 
 	interface PromptUserSpec {
 
+		// 设置文本或模板
 		PromptUserSpec text(String text);
 
+		// 设置文本或模板
 		PromptUserSpec text(Resource text, Charset charset);
 
+		// 设置文本或模板
 		PromptUserSpec text(Resource text);
 
+		// 提供模板占位符变量
 		PromptUserSpec params(Map<String, Object> p);
 
+		// 提供模板占位符变量
 		PromptUserSpec param(String k, Object v);
 
 		PromptUserSpec media(Media... media);
@@ -181,8 +189,10 @@ public interface ChatClient {
 
 		PromptUserSpec media(MimeType mimeType, Resource resource);
 
+		// 给最终的 SystemMessage 附加元数据（例如供自定义 Advisor、可观测性或特定模型特性读取）。
 		PromptUserSpec metadata(Map<String, Object> metadata);
 
+		// 给最终的 SystemMessage 附加元数据（例如供自定义 Advisor、可观测性或特定模型特性读取）。
 		PromptUserSpec metadata(String k, Object v);
 
 	}

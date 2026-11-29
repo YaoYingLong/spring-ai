@@ -122,6 +122,7 @@ public class ToolCallingProperties {
 
 		/**
 		 * What to do when a configured tool call limit is exceeded.
+		 * 工具调用达到最大调用次数后，做的处理逻辑，默认是抛出ToolCallLimitExceededException异常
 		 */
 		private ToolCallLimitBehavior onLimitExceeded = ToolCallLimitBehavior.THROW;
 

@@ -59,19 +59,19 @@ import org.springframework.util.Assert;
  * advisor without modification.
  *
  * <p>
- * 中文导读：这是 ChatClient 的工具循环入口。当前主链由 Advisor 发起一轮模型请求，
- * 从 ChatResponse 识别工具调用，交给 ToolCallingManager 执行，再携带工具结果发起下一轮。
- * 模型负责生成工具名称和参数，实际 Java 方法或 MCP 请求由应用中的 ToolCallback 执行。
+ * 中文导读：这是ChatClient的工具循环入口。当前主链由Advisor发起一轮模型请求，
+ * 从ChatResponse识别工具调用，交给ToolCallingManager执行，再携带工具结果发起下一轮。
+ * 模型负责生成工具名称和参数，实际Java方法或MCP请求由应用中的ToolCallback执行。
  *
  * <p>
- * 每轮使用 {@code chain.copy(this)} 重建本 Advisor 之后的链，
- * 因而下游 Advisor 可以观察每一轮模型请求，位于本 Advisor 之前的外层 Advisor 只包围整个循环。
- * 默认记忆 Advisor 的 order 更小，位于外层；本类用局部消息历史保留工具的中间请求与结果。
+ * 每轮使用 {@code chain.copy(this)} 重建本Advisor之后的链，
+ * 因而下游Advisor可以观察每一轮模型请求，位于本Advisor之前的外层Advisor只包围整个循环。
+ * 默认记忆Advisor的order更小，位于外层；本类用局部消息历史保留工具的中间请求与结果。
  *
  * <p>
- * 终止条件包括模型不再请求工具、工具批次要求 returnDirect，以及 Manager 以异常报告工具调用超限。
- * 同步路径用 do/while，流式路径则等当前响应正常结束并聚合完毕后再衔接下一段 Flux。
- * 每轮模型的 token 用量由 UsageAccumulator 累计，避免最终结果只报告最后一次模型调用的用量。
+ * 终止条件包括模型不再请求工具、工具批次要求returnDirect，以及Manager以异常报告工具调用超限。
+ * 同步路径用do/while，流式路径则等当前响应正常结束并聚合完毕后再衔接下一段Flux。
+ * 每轮模型的token用量由UsageAccumulator累计，避免最终结果只报告最后一次模型调用的用量。
  *
  * @author Christian Tzolov
  * @author Jewoo Shin
@@ -133,6 +133,19 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	// -------------------------------------------------------------------------
 	// Call (non-streaming) implementation
 	// -------------------------------------------------------------------------
+
+	/**
+	 * ToolCallingAdvisor被称为Recursive Advisor（递归/循环型 Advisor）：它在进入节点后，通过一个do-while循环，反复调用自己下游的半条链，
+	 * 并在每轮收到工具请求时调用ToolCallingManager执行真正的Java方法或MCP工具，直到满足终止条件才把最终响应交还给上游。
+	 *
+	 * ChatModel（下游终点ChatModelCallAdvisor）：只负责发一次HTTP请求给LLM，返回“纯文本答案”或“工具调用指令（toolCalls）”。
+	 * ToolCallingManager（DefaultToolCallingManager）：只负责单批工具调用的解析、限额检查、串行执行、组装ToolResponseMessage并拼出新历史，不持有跨轮状态，也不调模型。
+	 * ToolCallingAdvisor.adviseCall()：总控调度器！负责串联循环、复制下游链、维护双历史、处理3种退出出口、跨轮累加Token用量，并暴露5个Hook给子类扩展。
+	 *
+	 * @param chatClientRequest
+	 * @param callAdvisorChain
+	 * @return
+	 */
 	@Override
 	public ChatClientResponse adviseCall(ChatClientRequest chatClientRequest, CallAdvisorChain callAdvisorChain) {
 		Assert.notNull(callAdvisorChain, "callAdvisorChain must not be null");
@@ -142,9 +155,14 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		// 选项随ChatClientRequest中的Prompt传入；不支持工具选项的模型直接走普通Advisor链。
 		if (!(options instanceof ToolCallingChatOptions toolCallingChatOptions)) {
 			// No tool calling options - skip the tool calling advisor
+			// 如果当前Prompt的ChatOptions为null或不是ToolCallingChatOptions（比如某些不支持工具调用的模型配置）， 直接跳过整个工具循环，
+			// 甚至不触发doInitializeLoop/doFinalizeLoop，原样交由callAdvisorChain.nextCall(chatClientRequest)继续往下走。
 			return callAdvisorChain.nextCall(chatClientRequest);
 		}
 
+		// 只要options是ToolCallingChatOptions实例（哪怕当前toolCallbacks为空），就会进入循环——因为后续的doBeforeCall或下游Advisor仍可能在运行时动态注入工具
+
+		// 整个工具循环开始前仅执行一次的Hook，子类可在此做一次性准备（例如ToolSearchToolCallingAdvisor在此建立工具索引、给SystemMessage追加提示）
 		chatClientRequest = this.doInitializeLoop(chatClientRequest, callAdvisorChain);
 
 		// 从进入本节点的Prompt取初始消息。外层记忆Advisor可能已在其中加入先前的会话消息。
@@ -155,42 +173,58 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		// that doesn't itself de-duplicate). This is what the ToolCallingManager sees,
 		// so trimming the forwarded prompt never hides earlier rounds from its tool
 		// call limit counting.
+		/**
+		 * 起初instructions与fullTurnHistory指向同一份初始消息列表（可能已经包含外层MessageChatMemoryAdvisor注入的历史对话），后续在工具执行后可能分叉
+		 */
 		var fullTurnHistory = instructions;
 
 		// instructions是下一次模型调用使用的消息，fullTurnHistory保留各次工具结果供管理器计算限额。
 		ChatClientResponse chatClientResponse = null;
+		// 每次 adviseCall 独立 new 一个局部变量实例（非成员变量），保证并发请求之间完全线程安全、互不串扰
 		UsageAccumulator usageAccumulator = new UsageAccumulator();
 
 		boolean isToolCall = false;
 
 		do {
 
-			// Before Call
+			/**
+			 * 用最新的instructions组装新Prompt：第1轮是用户原始消息；第2轮起则是追加了Assistant(toolCalls) + ToolResponse（或裁剪后）的新消息列表。
+			 * 透传chatClientRequest.context()：保证会话ID（CONVERSATION_ID）、结构化输出格式（OUTPUT_FORMAT）等Advisor上下文参数在每一轮都完整保留。
+			 */
 			var processedChatClientRequest = ChatClientRequest.builder()
 					.prompt(new Prompt(instructions, toolCallingChatOptions))
 					.context(chatClientRequest.context())
 					.build();
 
 			// Next Call
-			// 扩展 hook 可以按轮次动态选择工具；下方会重新读取它处理后的选项用于本轮执行。
+			// 扩展hook可以按轮次动态选择工具；下方会重新读取它处理后的选项用于本轮执行。
 			processedChatClientRequest = this.doBeforeCall(processedChatClientRequest, callAdvisorChain);
 
-			// Re-read the options doBeforeCall() may have mutated (e.g. a subclass
-			// injecting per-iteration tool callbacks) so executeToolCalls() below sees
-			// what was actually sent to the model, not the pre-doBeforeCall snapshot.
+			/**
+			 * Re-read the options doBeforeCall() may have mutated (e.g. a subclass
+			 * injecting per-iteration tool callbacks) so executeToolCalls() below sees
+			 * what was actually sent to the model, not the pre-doBeforeCall snapshot.
+			 *
+			 * 重读toolCallingChatOptions：如果子类重写doBeforeCall修改了本轮发给模型的工具集（如动态挂载新ToolCallback），
+			 * 重新赋值能确保本轮下面executeToolCalls()拿着的是最新工具集，不会出现“模型调了刚注入的新工具、Manager却找不到”的问题
+			 */
 			toolCallingChatOptions = (ToolCallingChatOptions) processedChatClientRequest.prompt().getOptions();
 			Assert.notNull(toolCallingChatOptions,
 					"redundant check that should never fail (doBeforeCall must not change the options type away from ToolCallingChatOptions), but here to help NullAway");
 
-			// Advisor 链的游标会随 nextCall 消耗；每轮复制“本节点之后”的链，才能再次到达模型节点。
-			// 复制不包含当前工具 Advisor，避免把每一轮又包装为一个新的完整工具循环。
+			// 整段代码最关键的一行！复制出“排在当前ToolCallingAdvisor之后”的一条全新未消费链并执行，最终到达链尾的ChatModelCallAdvisor发起一次LLM请求。
+			// 复制不包含当前工具Advisor，避免把每一轮又包装为一个新的完整工具循环。
 			chatClientResponse = callAdvisorChain.copy(this).nextCall(processedChatClientRequest);
 
+			// 每轮模型返回后立刻触发，子类可在判断工具前检查或加工响应
 			chatClientResponse = this.doAfterCall(chatClientResponse, callAdvisorChain);
 
 			// After Call
 			ChatResponse chatResponse = chatClientResponse.chatResponse();
+			// 无论本轮是触发工具调用还是最终回答，都先把本轮消耗的 Token 累加进总账本
 			usageAccumulator.addRoundResponse(chatResponse);
+			// 默认实现为chatResponse != null && chatResponse.hasToolCalls()（内部遍历 results 看是否有任意 AssistantMessage.hasToolCalls()）
+			// 若为false，跳过下面整个if (isToolCall)，while (false) 自然结束循环
 			isToolCall = this.toolExecutionEligibilityChecker.isToolCallResponse(chatResponse);
 
 			if (isToolCall) {
@@ -198,13 +232,15 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 
 				ToolExecutionResult toolExecutionResult;
 				try {
-					// 同步路径就在当前调用线程执行工具；这里没有异步派发或工具并行化。
+					// 把fullTurnHistory（不是裁剪后的instructions）与最新toolCallingChatOptions包装成Prompt交给ToolCallingManager。
+					// Manager在当前线程按for循环串行执行本批所有工具, 这里没有异步派发或工具并行化。
 					toolExecutionResult = this.toolCallingManager
 							.executeToolCalls(new Prompt(fullTurnHistory, toolCallingChatOptions), chatResponse);
 				} catch (ToolCallLimitExceededException ex) {
-					// 限额是本层显式处理的终止信号；其他未被 Manager 转为工具结果的异常继续向上抛出。
 					// Return the breach as a single generation - directly to the
 					// application client instead of looping back to the LLM.
+					// 若触发每工具/总次数限额且策略为THROW，不抛给客户端、也不再问模型，而是把违规说明封装成单个Generation并break退出循环
+					// 限额是本层显式处理的终止信号；其他未被 Manager 转为工具结果的异常继续向上抛出。
 					chatClientResponse = chatClientResponse.mutate()
 							.chatResponse(ChatResponse.builder()
 									.from(chatResponse)
@@ -214,10 +250,11 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 					break;
 				}
 
+				// fullTurnHistory 变为 [...原历史, AssistantMessage(toolCalls), ToolResponseMessage(results)]
 				fullTurnHistory = toolExecutionResult.conversationHistory();
 
+				// 如果本批所有工具的元数据都声明returnDirect=true，直接把工具返回的字符串转成AssistantMessage列表装进ChatResponse并break，省去最后一次让LLM润色的网络调用
 				if (toolExecutionResult.returnDirect()) {
-
 					// 把本批 tool 结果转换为 AssistantMessage/Generation，保留工具 ID、名称和结束原因。
 					// 直接返回意味着无需再请模型解释结果，并不表示之前的模型请求或工具执行被跳过。
 					// Return tool execution result directly to the application client
@@ -231,14 +268,17 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 					break;
 				}
 
+				// 根据conversationHistoryEnabled决定下轮发给下游链的instructions是完整历史还是仅[SystemMessage, 最新ToolResponseMessage]，然后回到do顶部开始下一轮！
 				instructions = this.doGetNextInstructionsForToolCall(processedChatClientRequest, chatClientResponse,
 						toolExecutionResult);
 			}
-
 		}
 		while (isToolCall); // loop until no tool calls are present
 
+		// 无论是自然结束、returnDirect 提前 break，还是超限熔断 break，最终都会汇合到此处
+		// 将前几轮累计的总 Token 用量盖章回写到最终 ChatResponse.metadata.usage 上（不会只报最后一轮的用量）
 		chatClientResponse = usageAccumulator.applyAccumulatedUsage(chatClientResponse);
+		// 调用doFinalizeLoop完成最终收尾，把ChatClientResponse返回给排在ToolCallingAdvisor外层的上游Advisor（例如默认外层MessageChatMemoryAdvisor此时才会把最终回答写入记忆库）。
 		return this.doFinalizeLoop(chatClientResponse, callAdvisorChain);
 	}
 
@@ -600,6 +640,10 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 		 * @return this Builder instance for method chaining
 		 */
 		public T conversationHistoryEnabled(boolean conversationHistoryEnabled) {
+			// conversationHistoryEnabled为true表示外层Memory只记录“用户最终提问 + 模型最终回答”，中间多轮工具请求/响应由ToolCallingAdvisor局部变量维护，不污染长期记忆库
+			// conversationHistoryEnabled为false表示DefaultChatClient自动设置conversationHistoryEnabled = false此时ToolCallingAdvisor.doGetNextInstructionsForToolCall()
+			// 只向下游转发[SystemMessage, 最新ToolResponseMessage]，由内层MessageChatMemoryAdvisor负责每轮读取与持久化User/Assistant(toolCalls)/ToolResponse全量轨迹；
+			// 同时ToolCallingAdvisor仍私下维护完整fullTurnHistory交给ToolCallingManager做限额计数！
 			this.conversationHistoryEnabled = conversationHistoryEnabled;
 			return self();
 		}
