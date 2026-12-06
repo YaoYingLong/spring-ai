@@ -37,7 +37,7 @@ import org.springframework.util.Assert;
 public class DefaultToolExecutionExceptionProcessor implements ToolExecutionExceptionProcessor {
 
 	private static final Log logger = LogFactory.getLog(DefaultToolExecutionExceptionProcessor.class);
-
+	// 默认值为false，允许普通工具运行时失败转成结果文本，并非吞掉所有异常
 	private static final boolean DEFAULT_ALWAYS_THROW = false;
 
 	private final boolean alwaysThrow;

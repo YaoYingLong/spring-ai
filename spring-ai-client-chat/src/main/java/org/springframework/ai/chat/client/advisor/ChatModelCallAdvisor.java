@@ -59,7 +59,7 @@ public final class ChatModelCallAdvisor implements CallAdvisor {
 		Assert.notNull(chatClientRequest, "the chatClientRequest cannot be null");
 
 		ChatClientRequest formattedChatClientRequest = augmentWithFormatInstructions(chatClientRequest);
-
+		// 调用具体模型提供的call方法，底层其实就是调用模型的API获取模型相应结果
 		ChatResponse chatResponse = this.chatModel.call(formattedChatClientRequest.prompt());
 
 		return ChatClientResponse.builder()
@@ -74,12 +74,11 @@ public final class ChatModelCallAdvisor implements CallAdvisor {
 
 		String outputSchema = (String) chatClientRequest.context()
 			.get(ChatClientAttributes.STRUCTURED_OUTPUT_SCHEMA.getKey());
-
+		// 如果outputFormat和outputSchema都没有直接返回chatClientRequest
 		if (!StringUtils.hasText(outputFormat) && !StringUtils.hasText(outputSchema)) {
 			return chatClientRequest;
 		}
-
-		// entity(...) 先将格式/Schema 放入 context。原生模式且选项支持 Schema 时，通过模型参数传递。
+		// entity(...) 先将格式/Schema放入context。原生模式且选项支持Schema时，通过模型参数传递。
 		// 其余情况将格式说明追加到最后一条用户消息，依靠提示词约束模型输出。
 		boolean usesNativeStructuredOutput = chatClientRequest.context()
 			.containsKey(ChatClientAttributes.STRUCTURED_OUTPUT_NATIVE.getKey());

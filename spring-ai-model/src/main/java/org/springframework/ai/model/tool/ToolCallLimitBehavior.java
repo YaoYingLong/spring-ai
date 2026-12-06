@@ -28,6 +28,8 @@ public enum ToolCallLimitBehavior {
 	/**
 	 * Throw a {@link ToolCallLimitExceededException} carrying the tool calls executed so
 	 * far, aborting the current batch of tool calls immediately.
+	 *
+	 * 当工具调用超过配置的上限时DefaultToolCallingManager抛异常中断
 	 */
 	THROW,
 
@@ -36,6 +38,8 @@ public enum ToolCallLimitBehavior {
 	 * {@link org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse}
 	 * explaining that the limit was reached, letting the model see the rejection and
 	 * decide how to proceed.
+	 *
+	 * 当工具调用超过配置的上限时DefaultToolCallingManager返回一条超限的工具结果并继续处理
 	 */
 	RETURN_ERROR_RESPONSE
 

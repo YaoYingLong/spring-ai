@@ -79,18 +79,28 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 
 	// @formatter:off
 
+	// 可观测相关的内容
 	private static final ObservationRegistry DEFAULT_OBSERVATION_REGISTRY
 			= ObservationRegistry.NOOP;
 
+	// 可观测相关的内容
 	private static final ToolCallingObservationConvention DEFAULT_OBSERVATION_CONVENTION
 			= new DefaultToolCallingObservationConvention();
 
+	/**
+	 * ToolCallbackResolver中并不是存储的业务通过调用ChatClient.Builder的defaultTools、defaultToolCallbacks
+	 * 或通过调用ChatClient的ChatClientRequestSpec的tools、toolCallbacks等方法设置的工具列表，而是业务通过@Bean定义的静态工具Bean
+	 * List<ToolCallback>、ToolCallbackProvider等，不包含MCP的AsyncMcpToolCallbackProvider和SyncMcpToolCallbackProvider
+	 * 调用ToolCallbackResolver的resolve方法传入工具名称直接返回对应的ToolCallback
+	 * 仅仅当resolutionFallbackEnabled配置为true时才可能会被用到，模型请求调用的工具不在当前请求的工具列表中时，通过ToolCallbackResolver按名称补查并执行
+	 */
 	private static final ToolCallbackResolver DEFAULT_TOOL_CALLBACK_RESOLVER
 			= new DelegatingToolCallbackResolver(List.of());
-
+	// 异常处理器ToolExecutionExceptionProcessor决定工具抛异常时“重抛”还是“转文本喂给模型”
 	private static final ToolExecutionExceptionProcessor DEFAULT_TOOL_EXECUTION_EXCEPTION_PROCESSOR
 			= DefaultToolExecutionExceptionProcessor.builder().build();
 
+	// 模型请求调用的工具不在当前请求的工具列表中时，是否允许通过ToolCallbackResolver按名称补查并执行, 默认值为false
 	private static final boolean DEFAULT_RESOLUTION_FALLBACK_ENABLED = false;
 
 	private static final String POSSIBLE_LLM_TOOL_NAME_CHANGE_WARNING_START = "LLM may have adapted the tool name '";
@@ -106,6 +116,8 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 	 * {@link Builder#unlimitedCallsPerTool()}. Generous enough for legitimate iterative
 	 * tool use (pagination, retries) while still catching a runaway loop long before it
 	 * becomes expensive.
+	 *
+	 * 单工具默认最大调用次数限制
 	 */
 	public static final int DEFAULT_MAX_CALLS_PER_TOOL = 40;
 
@@ -113,15 +125,18 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 	 * Default cap on the total number of tool calls, across all tools combined, allowed
 	 * within a turn, unless disabled entirely via
 	 * {@link Builder#unlimitedTotalToolCalls()}.
+	 *
+	 * 默认的所有工具的最大调用次数限制
 	 */
 	public static final int DEFAULT_MAX_TOTAL_TOOL_CALLS = 150;
-
+	//
 	private final ObservationRegistry observationRegistry;
 
+	// 收集业务自己定义的List<ToolCallback>的Bean，以及调用非MCP的ToolCallbackProvider的getToolCallbacks获取出ToolCallback列表
 	private final ToolCallbackResolver toolCallbackResolver;
-
+	// 构建工具异常处理器ToolExecutionExceptionProcessor决定工具抛异常时是重抛还是转文本喂给模型
 	private final ToolExecutionExceptionProcessor toolExecutionExceptionProcessor;
-
+	// 配置单个工具和所有工具调用次数限制，以及达到最大调用次数后的行为
 	private final ToolCallLimits toolCallLimits;
 
 	/**
@@ -129,6 +144,8 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 	 * be executed by resolving it through the {@link ToolCallbackResolver}. When
 	 * {@code false} (the default), the tools attached to the request are the only tools
 	 * that can be executed.
+	 *
+	 * 模型请求调用的工具不在当前请求的工具列表中时，是否允许通过 ToolCallbackResolver 按名称补查并执行
 	 */
 	private final boolean resolutionFallbackEnabled;
 
@@ -171,6 +188,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 		this.toolCallbackResolver = toolCallbackResolver;
 		this.toolExecutionExceptionProcessor = toolExecutionExceptionProcessor;
 		this.toolCallLimits = toolCallLimits;
+		// 模型请求调用的工具不在当前请求的工具列表中时，是否允许通过 ToolCallbackResolver 按名称补查并执行
 		this.resolutionFallbackEnabled = resolutionFallbackEnabled;
 	}
 
@@ -190,24 +208,24 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 		Assert.notNull(prompt, "prompt cannot be null");
 		Assert.notNull(chatResponse, "chatResponse cannot be null");
 
-		// 一个响应可有多个候选 Generation，本实现只处理首个含 tool calls 的候选，不合并所有候选。
+		// 一个响应可有多个候选Generation，本实现只处理首个含tool calls的候选，不合并所有候选
 		Optional<Generation> toolCallGeneration = chatResponse.getResults()
 			.stream()
+			// 过滤出ToolCallPart并获取ToolCall列表，如果列表不为空就保留
 			.filter(g -> !CollectionUtils.isEmpty(g.getOutput().getToolCalls()))
 			.findFirst();
 
 		if (toolCallGeneration.isEmpty()) {
 			throw new IllegalStateException("No tool call requested by the chat model");
 		}
-
+		// 从上面过滤出的包含ToolCall列表的Generation中获取AssistantMessage
 		AssistantMessage assistantMessage = toolCallGeneration.get().getOutput();
 
-		// ToolContext 来自 Prompt 选项中的应用数据，工具参数则来自 assistantMessage，两者不混合。
+		// ToolContext来自Prompt选项中的应用数据，工具参数则来自assistantMessage，两者不混合。
 		ToolContext toolContext = buildToolContext(prompt, assistantMessage);
 
-		InternalToolExecutionResult internalToolExecutionResult = executeToolCall(prompt, assistantMessage,
-				toolContext);
-
+		InternalToolExecutionResult internalToolExecutionResult = executeToolCall(prompt, assistantMessage, toolContext);
+		// 将之前的消息列表，本次模型响应的消息，以及工具调用结果封装的消息封转成一个消息列表
 		List<Message> conversationHistory = buildConversationHistoryAfterToolExecution(prompt.getInstructions(),
 				assistantMessage, internalToolExecutionResult.toolResponseMessage());
 
@@ -233,9 +251,9 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 	/**
 	 * Execute the tool call and return the response message.
 	 */
-	private InternalToolExecutionResult executeToolCall(Prompt prompt, AssistantMessage assistantMessage,
-			ToolContext toolContext) {
+	private InternalToolExecutionResult executeToolCall(Prompt prompt, AssistantMessage assistantMessage, ToolContext toolContext) {
 		List<ToolCallback> toolCallbacks = List.of();
+		// 从请求中获取ToolCallback列表
 		if (prompt.getOptions() instanceof ToolCallingChatOptions toolCallingChatOptions) {
 			if (!CollectionUtils.isEmpty(toolCallingChatOptions.getToolCallbacks())) {
 				toolCallbacks = toolCallingChatOptions.getToolCallbacks();
@@ -246,11 +264,13 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 
 		Boolean returnDirect = null;
 
-		// 从最后一条 UserMessage 开始统计已存在的工具结果，避免把之前用户轮次的调用计入本轮限额。
-		// Advisor 即使裁剪向后续链转发的 Prompt，也会单独保留完整本轮历史供此处重建计数。
+		// 从最后一条UserMessage开始统计已存在的工具结果，避免把之前用户轮次的调用计入本轮限额。
+		// Advisor即使裁剪向后续链转发的Prompt，也会单独保留完整本轮历史供此处重建计数。
+		// 按照工具名称统计工具调用次数
 		Map<String, Integer> toolCallCounts = ToolCallLimits.countPriorToolCalls(prompt.getInstructions());
+		// 获取总共工具调用次数
 		int totalToolCallCount = toolCallCounts.values().stream().mapToInt(Integer::intValue).sum();
-
+		// 遍历工具调用列表，循序执行工具调用并将工具调用获取的结果列表添加到toolResponses中
 		for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
 
 			if (logger.isDebugEnabled()) {
@@ -261,7 +281,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 
 			totalToolCallCount++;
 			int toolCallCount = toolCallCounts.merge(toolName, 1, Integer::sum);
-
+			// 如果工具调用超过了配置的调用次数返回的limitBreach不为空，若没有超过返回的limitBreach为null
 			ToolCallLimits.Breach limitBreach = this.toolCallLimits.check(toolName, toolCallCount, totalToolCallCount);
 			if (limitBreach != null) {
 				// 先判断再执行：超限调用不会触发回调。默认每个工具 40 次、所有工具合计 150 次。
@@ -269,28 +289,33 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 				toolResponses.add(new ToolResponseMessage.ToolResponse(toolCall.id(), toolName, limitBreach.message()));
 
 				if (this.toolCallLimits.onLimitExceeded() == ToolCallLimitBehavior.THROW) {
+					// 如果配置的超过调用次数后直接抛出异常
 					ToolResponseMessage partialToolResponseMessage = ToolResponseMessage.builder()
 						.responses(toolResponses)
 						.build();
+					// 将之前的消息列表，本次模型响应的消息，以及工具调用失败封装的消息封转成一个消息列表
 					List<Message> partialConversationHistory = buildConversationHistoryAfterToolExecution(
 							prompt.getInstructions(), assistantMessage, partialToolResponseMessage);
 					ToolExecutionResult partialToolExecutionResult = ToolExecutionResult.builder()
 						.conversationHistory(partialConversationHistory)
 						.returnDirect(Objects.requireNonNullElse(returnDirect, false))
 						.build();
-					throw new ToolCallLimitExceededException(limitBreach.toolName(), limitBreach.limit(),
-							partialToolExecutionResult);
+					// 直接抛出ToolCallLimitExceededException异常
+					throw new ToolCallLimitExceededException(limitBreach.toolName(), limitBreach.limit(), partialToolExecutionResult);
 				}
 
 				// ToolCallLimitBehavior.RETURN_ERROR_RESPONSE: skip invoking this tool
 				// call but keep processing the rest of the batch.
+				// 如果配置的超过调用次数后返回一条超限的工具结果并继续处理，直接继续，上面已经将结果添加到toolResponses中了
 				continue;
 			}
 
+			// 没有达到调用上限，从模型响应结果中获取响应参数列表
 			String toolInputArguments = toolCall.arguments();
 
 			// Handle the possible null parameter situation in streaming mode.
 			final String finalToolInputArguments;
+			// 如果从模型响应结果中获取响应参数列表为空，设置为{}，否则直接使用模型的结果
 			if (!StringUtils.hasText(toolInputArguments)) {
 				if (logger.isWarnEnabled()) {
 					logger.warn("Tool call arguments are null or empty for tool: " + toolName
@@ -302,18 +327,22 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 				finalToolInputArguments = toolInputArguments;
 			}
 
+			// 遍历本次模型调用可以使用的工具列表，通过工具名称匹配返回第一个匹配到的工具，如果没有匹配到且允许模型请求调用的工具不在当前请求的工具列表中时通过ToolCallbackResolver按名称补查并执行
+			// 则调用ToolCallbackResolver的resolve方法通过工具名称查找可用工具
 			ToolCallback toolCallback = toolCallbacks.stream()
 				.filter(tool -> toolName.equals(tool.getToolDefinition().name()))
 				.findFirst()
+				// 模型请求调用的工具不在当前请求的工具列表中时，是否允许通过 ToolCallbackResolver 按名称补查并执行
 				.orElseGet(() -> this.resolutionFallbackEnabled ? this.toolCallbackResolver.resolve(toolName) : null);
 
-			// 默认只允许当前请求已附带的工具。只有显式启用 fallback，才允许通过 resolver 按名称补查。
-			// 因此拥有 resolver 不等于模型能调用其中任意工具，名称必须与定义精确对应。
+			// 默认只允许当前请求已附带的工具。只有显式启用fallback，才允许通过resolver按名称补查。
+			// 因此拥有resolver不等于模型能调用其中任意工具，名称必须与定义精确对应。
 			if (toolCallback == null) {
 				if (logger.isWarnEnabled()) {
 					logger.warn(POSSIBLE_LLM_TOOL_NAME_CHANGE_WARNING_START + toolName
 							+ POSSIBLE_LLM_TOOL_NAME_CHANGE_WARNING_END);
 				}
+				// 没有找到可用工具直接抛出异常
 				throw new IllegalStateException("No ToolCallback found for tool name: " + toolName);
 			}
 
@@ -321,8 +350,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 			// 该标志不会使 for 循环提前结束；本批工具都处理完成后才由 Advisor 决定直接返回。
 			if (returnDirect == null) {
 				returnDirect = toolCallback.getToolMetadata().returnDirect();
-			}
-			else {
+			} else {
 				returnDirect = returnDirect && toolCallback.getToolMetadata().returnDirect();
 			}
 
@@ -348,9 +376,9 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 				.observe(() -> {
 					String toolResult;
 					try {
+						// 执行具体的MethodToolCallback、FunctionToolCallback、SyncMcpToolCallback、AugmentedToolCallback等工具调用
 						toolResult = toolCallback.call(finalToolInputArguments, toolContext);
-					}
-					catch (ToolExecutionException ex) {
+					} catch (ToolExecutionException ex) {
 						// 只捕获此协议异常。默认处理器把 RuntimeException cause 转为结果文本，
 						// 但 checked exception、Error、配置为重抛的异常会继续向上失败；未包装的其他异常也会向上抛出。
 						toolResult = this.toolExecutionExceptionProcessor.process(ex);
@@ -392,26 +420,27 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 	public final static class Builder {
 
 		private ObservationRegistry observationRegistry = DEFAULT_OBSERVATION_REGISTRY;
-
-		// 名称解析器ToolCallbackResolver默认创建，收集静态工具Bean（排除 MCP），默认值是一个空列表
+		// ToolCallbackResolver中并不是存储的业务通过调用ChatClient.Builder的defaultTools、defaultToolCallbacks
+		// 或通过调用ChatClient的ChatClientRequestSpec的tools、toolCallbacks等方法设置的工具列表，而是业务通过@Bean定义的静态工具Bean
+		// List<ToolCallback>、ToolCallbackProvider等，不包含MCP的AsyncMcpToolCallbackProvider和SyncMcpToolCallbackProvider
 		// 调用ToolCallbackResolver的resolve方法传入工具名称直接返回对应的ToolCallback
+		// 仅仅当resolutionFallbackEnabled配置为true时才可能会被用到，模型请求调用的工具不在当前请求的工具列表中时，通过ToolCallbackResolver按名称补查并执行
 		private ToolCallbackResolver toolCallbackResolver = DEFAULT_TOOL_CALLBACK_RESOLVER;
-
 		// 异常处理器ToolExecutionExceptionProcessor决定工具抛异常时“重抛”还是“转文本喂给模型”
 		private ToolExecutionExceptionProcessor toolExecutionExceptionProcessor = DEFAULT_TOOL_EXECUTION_EXCEPTION_PROCESSOR;
-
+		// 每个工具默认最大调用次数，默认值40
 		private int defaultMaxCallsPerTool = DEFAULT_MAX_CALLS_PER_TOOL;
-
 		// 保存按工具名设置的上限覆盖值。未指定的工具使用defaultMaxCallsPerTool。
 		private final Map<String, Integer> maxCallsPerTool = new HashMap<>();
-
+		// 用于豁免指定工具的单工具调用次数上限,被豁免的工具仍然计数，并受本轮所有工具的总调用次数上限约束
 		private final Set<String> toolsExcludedFromLimit = new HashSet<>();
-
+		// 所有工具的最大调用次数限制, 默认150次
 		private int maxTotalToolCalls = DEFAULT_MAX_TOTAL_TOOL_CALLS;
 
+		// 当工具调用超过配置的上限时DefaultToolCallingManager应该抛异常中断，还是返回一条超限的工具结果并继续处理
 		private ToolCallLimitBehavior onLimitExceeded = ToolCallLimitBehavior.THROW;
 
-		// 默认值为false
+		// 模型请求调用的工具不在当前请求的工具列表中时，是否允许通过ToolCallbackResolver按名称补查并执行, 默认值为false
 		private boolean resolutionFallbackEnabled = DEFAULT_RESOLUTION_FALLBACK_ENABLED;
 
 		private Builder() {
@@ -526,25 +555,32 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 		 * @since 2.0.1
 		 */
 		public Builder resolutionFallbackEnabled(boolean resolutionFallbackEnabled) {
+			// 模型请求调用的工具不在当前请求的工具列表中时，是否允许通过 ToolCallbackResolver 按名称补查并执行, 默认值为false
 			this.resolutionFallbackEnabled = resolutionFallbackEnabled;
 			return this;
 		}
 
 		public DefaultToolCallingManager build() {
 			ToolCallLimits toolCallLimits = new ToolCallLimits(
-					// 默认值40
+					// 每个工具默认最大调用次数，默认值40
 					this.defaultMaxCallsPerTool,
+					//按照工具名称单独为每个工具配置的最大调用次数，如果没有配置就使用defaultMaxCallsPerTool
+					// 但即使某个工具设置为不限制调用次数，但是还是受限与所有工具总共最大调用次数的；
 					this.maxCallsPerTool,
+					// 用于豁免指定工具的单工具调用次数上限,被豁免的工具仍然计数，并受本轮所有工具的总调用次数上限约束
 					this.toolsExcludedFromLimit,
-					// 默认值150
+					// 所有工具总共最大调用次数，默认值150
 					this.maxTotalToolCalls,
 					// 默认值ToolCallLimitBehavior.THROW
 					this.onLimitExceeded);
 			return new DefaultToolCallingManager(
 					this.observationRegistry,
+					// 模型请求调用的工具不在当前请求的工具列表中时，是否允许通过ToolCallbackResolver按名称补查并执行, 默认值为false
 					this.toolCallbackResolver,
+					// 异常处理器ToolExecutionExceptionProcessor决定工具抛异常时“重抛”还是“转文本喂给模型”
 					this.toolExecutionExceptionProcessor,
 					toolCallLimits,
+					// 模型请求调用的工具不在当前请求的工具列表中时，是否允许通过ToolCallbackResolver按名称补查并执行, 默认值为false
 					this.resolutionFallbackEnabled);
 		}
 

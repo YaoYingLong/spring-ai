@@ -88,7 +88,9 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 		this.observationRegistry = observationRegistry;
 		this.callAdvisors = callAdvisors;
 		this.streamAdvisors = streamAdvisors;
+		// 这里会拷贝一份原始的callAdvisors存储到originalCallAdvisors中，callAdvisors中每次工具执行都会被pop会变化
 		this.originalCallAdvisors = List.copyOf(callAdvisors);
+		// 这里会拷贝一份原始的streamAdvisors存储到originalStreamAdvisors中，streamAdvisors中每次工具执行都会被pop会变化
 		this.originalStreamAdvisors = List.copyOf(streamAdvisors);
 		this.observationConvention = observationConvention != null ? observationConvention
 				: DEFAULT_OBSERVATION_CONVENTION;
@@ -182,6 +184,7 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 	 */
 	@Override
 	public CallAdvisorChain copy(CallAdvisor after) {
+		// getCallAdvisors获取的不会变化的originalCallAdvisors
 		return this.copyAdvisorsAfter(this.getCallAdvisors(), after);
 	}
 
@@ -192,20 +195,18 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 
 	// 循环/重试的基石：从不可变的originalCallAdvisors切片，重建after之后的崭新下游链！
 	private DefaultAroundAdvisorChain copyAdvisorsAfter(List<? extends Advisor> advisors, Advisor after) {
-
-		// 在原始列表中定位当前Advisor，用其后的节点创建新队列。
-		// 工具继续轮和结构化输出重试以此重跑下游，沿用同一批Advisor实例。
 		Assert.notNull(after, "The after advisor must not be null");
 		Assert.notNull(advisors, "The advisors must not be null");
 
+		//  在原始列表中定位当前Advisor的index
 		int afterAdvisorIndex = advisors.indexOf(after);
-
+		// 如果当前的Advisor不在原始队列里直接抛出异常
 		if (afterAdvisorIndex < 0) {
 			throw new IllegalArgumentException("The specified advisor is not part of the chain: " + after.getName());
 		}
-
+		// 截取当前的Advisor其后的节点创建新队列remainingStreamAdvisors
 		var remainingStreamAdvisors = advisors.subList(afterAdvisorIndex + 1, advisors.size());
-
+		// 用新创建的队列remainingStreamAdvisors来重新构建返回一个新的DefaultAroundAdvisorChain
 		return DefaultAroundAdvisorChain.builder(this.getObservationRegistry())
 				.observationConvention(this.observationConvention)
 				// 复用原Advisor实例，但拥有全新的未消费Deque！
@@ -269,6 +270,7 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 			if (!CollectionUtils.isEmpty(advisors)) {
 				// 同一对象可以同时实现两个接口并进入两条链；两条链分别排序和消费。
 				List<CallAdvisor> callAroundAdvisorList = advisors.stream()
+						// ToolCallingAdvisor、MessageChatMemoryAdvisor即是CallAdvisor也是StreamAdvisor
 						.filter(a -> a instanceof CallAdvisor)
 						.map(a -> (CallAdvisor) a)
 						.toList();
@@ -278,6 +280,7 @@ public class DefaultAroundAdvisorChain implements BaseAdvisorChain {
 				}
 
 				List<StreamAdvisor> streamAroundAdvisorList = advisors.stream()
+						// ToolCallingAdvisor、MessageChatMemoryAdvisor即是CallAdvisor也是StreamAdvisor
 						.filter(a -> a instanceof StreamAdvisor)
 						.map(a -> (StreamAdvisor) a)
 						.toList();

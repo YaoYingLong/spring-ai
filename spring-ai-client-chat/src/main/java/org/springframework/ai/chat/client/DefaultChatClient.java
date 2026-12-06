@@ -1007,6 +1007,8 @@ public class DefaultChatClient implements ChatClient {
 		/**
 		 * Return a {@link ChatClient.Builder} to create a new {@link ChatClient} whose
 		 * settings are replicated from this {@link ChatClientRequest}.
+		 *
+		 * 将当前DefaultChatClient的做一次深拷贝
 		 */
 		@Override
 		public Builder mutate() {
@@ -1048,6 +1050,8 @@ public class DefaultChatClient implements ChatClient {
 		public ChatClientRequestSpec advisors(Consumer<ChatClient.AdvisorSpec> consumer) {
 			Assert.notNull(consumer, "consumer cannot be null");
 			var advisorSpec = new DefaultAdvisorSpec();
+			// 比如在ChatClientAutoConfiguration中判断!properties.getToolCalling().isEnabled()时
+			// consumer就是AdvisorParams.toolCallingAdvisorAutoRegister(false)，这里会就生成一个param(ChatClientAttributes.TOOL_CALLING_ADVISOR_AUTO_REGISTER.getKey(), enabled)参数
 			consumer.accept(advisorSpec);
 			// 将本次配置的Advisor参数并入请求。同名参数覆盖Builder提供的默认值。
 			this.advisorParams.putAll(advisorSpec.getParams());
@@ -1379,8 +1383,7 @@ public class DefaultChatClient implements ChatClient {
 		 * 同时检查是否存在下游MemoryAdvisor（order > toolOrder）以决定 conversationHistoryEnabled。
 		 */
 		private void autoRegisterToolCallingAdvisor() {
-			// Builder默认参数和本次请求参数共用这个键。该键只识别Boolean.FALSE为关闭。
-			// 即使没有静态注册工具，默认Advisor仍可处理后续动态注入的工具。
+			// 如果通过spring.ai.chat.client.toolCalling.enable配置了false，则不允许工具调用，则直接退出
 			boolean autoRegisterDisabled = Boolean.FALSE
 				.equals(this.advisorParams.get(ChatClientAttributes.TOOL_CALLING_ADVISOR_AUTO_REGISTER.getKey()));
 			if (autoRegisterDisabled) {
@@ -1405,6 +1408,7 @@ public class DefaultChatClient implements ChatClient {
 
 			// 复制Builder后再应用本轮的记忆设置，避免修改其他请求共享的工具配置。
 			this.advisors.add(this.toolCallingAdvisorBuilder.copy()
+				// 用来控制外层Memory记忆范围的，为true表示只记录用户最终提问+模型最终回答,中间多轮工具请求/响应由ToolCallingAdvisor局部变量维护，不污染长期记忆库
 				.conversationHistoryEnabled(!hasDownstreamMemoryAdvisor)
 				.build());
 		}

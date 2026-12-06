@@ -95,6 +95,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	protected static final ToolExecutionEligibilityChecker DEFAULT_TOOL_EXECUTION_ELIGIBILITY_CHECKER =
 			chatResponse -> chatResponse != null && chatResponse.hasToolCalls();
 
+	// 通过ToolCallingAutoConfiguration中自动装配的
 	protected final ToolCallingManager toolCallingManager;
 
 	private final ToolExecutionEligibilityChecker toolExecutionEligibilityChecker;
@@ -150,9 +151,10 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 	public ChatClientResponse adviseCall(ChatClientRequest chatClientRequest, CallAdvisorChain callAdvisorChain) {
 		Assert.notNull(callAdvisorChain, "callAdvisorChain must not be null");
 		Assert.notNull(chatClientRequest, "chatClientRequest must not be null");
-
+		// 在DefaultChatClientUtils中将所有的ToolCallback获取设置到ChatOptions中，并将ChatOptions设置到Prompt
+		// 这个ChatOptions是具体模型的如OpenAiChatOptions
 		ChatOptions options = chatClientRequest.prompt().getOptions();
-		// 选项随ChatClientRequest中的Prompt传入；不支持工具选项的模型直接走普通Advisor链。
+		// 选项随ChatClientRequest中的Prompt传入；不支持工具选项的模型直接走普通Advisor链
 		if (!(options instanceof ToolCallingChatOptions toolCallingChatOptions)) {
 			// No tool calling options - skip the tool calling advisor
 			// 如果当前Prompt的ChatOptions为null或不是ToolCallingChatOptions（比如某些不支持工具调用的模型配置）， 直接跳过整个工具循环，
@@ -196,7 +198,6 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 					.context(chatClientRequest.context())
 					.build();
 
-			// Next Call
 			// 扩展hook可以按轮次动态选择工具；下方会重新读取它处理后的选项用于本轮执行。
 			processedChatClientRequest = this.doBeforeCall(processedChatClientRequest, callAdvisorChain);
 
@@ -219,7 +220,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 			// 每轮模型返回后立刻触发，子类可在判断工具前检查或加工响应
 			chatClientResponse = this.doAfterCall(chatClientResponse, callAdvisorChain);
 
-			// After Call
+			// 获取调用具体的Advisor的响应结果
 			ChatResponse chatResponse = chatClientResponse.chatResponse();
 			// 无论本轮是触发工具调用还是最终回答，都先把本轮消耗的 Token 累加进总账本
 			usageAccumulator.addRoundResponse(chatResponse);
@@ -269,8 +270,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 				}
 
 				// 根据conversationHistoryEnabled决定下轮发给下游链的instructions是完整历史还是仅[SystemMessage, 最新ToolResponseMessage]，然后回到do顶部开始下一轮！
-				instructions = this.doGetNextInstructionsForToolCall(processedChatClientRequest, chatClientResponse,
-						toolExecutionResult);
+				instructions = this.doGetNextInstructionsForToolCall(processedChatClientRequest, chatClientResponse, toolExecutionResult);
 			}
 		}
 		while (isToolCall); // loop until no tool calls are present

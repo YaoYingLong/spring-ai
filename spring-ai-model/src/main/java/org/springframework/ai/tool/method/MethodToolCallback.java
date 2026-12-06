@@ -123,6 +123,7 @@ public final class MethodToolCallback implements ToolCallback {
 
 		Object[] methodArguments = this.buildMethodArguments(toolArguments, toolContext);
 
+		// 通过反射调用具体的工具获取工具调用结果
 		Object result = this.callMethod(methodArguments);
 
 		if (logger.isDebugEnabled()) {

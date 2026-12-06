@@ -148,13 +148,12 @@ final class DefaultChatClientUtils {
 		 * 即使用户在请求里只传了厂商无关的通用ChatOptions.builder().temperature(0.2)，由于调用的是builder.combineWith(other)（以builder为主体），
 		 * 返回的依然是OpenAiChatOptions.Builder！既保留了OpenAI专有配置，又让instanceof ToolCallingChatOptions.Builder依然成立！
 		 */
-		// 先从ChatModel的默认选项派生同类型Builder，再用请求级定制器覆盖已设置的字段。
-		// 模型专有选项和工具能力随具体Builder保留，最终通过Prompt传给模型。
 		ChatOptions.Builder<?> builder = inputRequest.getChatModel().getOptions().mutate();
 		if (inputRequest.getOptionsCustomizer() != null) {
 			builder = builder.combineWith(inputRequest.getOptionsCustomizer());
 		}
 
+		// 以OpenAiChatModel为例，其options就是OpenAiChatOptions.Builder，其实现了ToolCallingChatOptions.Builder和StructuredOutputChatOptions.Builder
 		if (builder instanceof ToolCallingChatOptions.Builder<?> tbuilder) {
 
 			// 汇总直接注册的回调和Provider在构建请求时返回的回调，再按工具名校验重复。

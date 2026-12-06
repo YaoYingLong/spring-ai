@@ -282,6 +282,7 @@ public class ToolCallingAutoConfiguration {
 		// 达到限制后的行为由配置决定，实际计数和执行阶段的判断在管理器内部完成。
 		builder.onLimitExceeded(limits.getOnLimitExceeded());
 
+		// 构建返回DefaultToolCallingManager
 		var toolCallingManager = builder.build();
 
 		observationConvention.ifAvailable(toolCallingManager::setObservationConvention);
