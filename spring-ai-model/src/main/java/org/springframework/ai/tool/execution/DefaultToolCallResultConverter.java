@@ -59,8 +59,7 @@ public final class DefaultToolCallResultConverter implements ToolCallResultConve
 			}
 			final var imgB64 = Base64.getEncoder().encodeToString(buf.toByteArray());
 			return jsonHelper.toJson(Map.of("mimeType", "image/png", "data", imgB64));
-		}
-		else {
+		} else {
 			logger.debug("Converting tool result to JSON.");
 			return jsonHelper.toJson(result, true);
 		}

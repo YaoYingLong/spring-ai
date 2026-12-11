@@ -68,6 +68,7 @@ public final class MethodToolCallback implements ToolCallback {
 
 	private static final ToolMetadata DEFAULT_TOOL_METADATA = ToolMetadata.builder().build();
 
+	// 注意ToolDefinition在反射调用具体的工具的时候并不会被用到，而是发给大模型的“接口说明书（类似OpenAPI/Swagger契约）
 	private final ToolDefinition toolDefinition;
 
 	private final ToolMetadata toolMetadata;
@@ -117,7 +118,7 @@ public final class MethodToolCallback implements ToolCallback {
 
 		this.validateToolContextSupport(toolContext);
 
-		// JSON 对象的键来自模型按工具 Schema 生成的参数名；先解析为通用 Map，随后恢复各参数类型。
+		// JSON对象的键来自模型按工具Schema生成的参数名；先解析为通用Map，随后恢复各参数类型。
 		Map<String, Object> toolArguments = this.extractToolArguments(toolInput);
 		Assert.state(toolArguments != null, "toolArguments must not be null");
 
@@ -150,6 +151,7 @@ public final class MethodToolCallback implements ToolCallback {
 
 	private @Nullable Map<String, Object> extractToolArguments(String toolInput) {
 		try {
+			// 代码在编译后等价于new ParameterizedTypeReference<Map<String, Object>>() {}
 			return jsonHelper.fromJson(toolInput, new ParameterizedTypeReference<>() {
 			});
 		}

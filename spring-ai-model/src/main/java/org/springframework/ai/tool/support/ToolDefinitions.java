@@ -47,6 +47,7 @@ public final class ToolDefinitions {
 	public static DefaultToolDefinition.Builder builder(Method method) {
 		Assert.notNull(method, "method cannot be null");
 		return DefaultToolDefinition.builder()
+			// 优先使用@Tool注解中name属性，如果没有注解或者注解没有配置name，则使用方法名称作为工具名称返回
 			.name(ToolUtils.getToolName(method))
 			.description(ToolUtils.getToolDescription(method))
 			.inputSchema(JsonSchemaGenerator.generateForMethodInput(method));

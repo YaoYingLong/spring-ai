@@ -213,7 +213,7 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 			Assert.notNull(toolCallingChatOptions,
 					"redundant check that should never fail (doBeforeCall must not change the options type away from ToolCallingChatOptions), but here to help NullAway");
 
-			// 整段代码最关键的一行！复制出“排在当前ToolCallingAdvisor之后”的一条全新未消费链并执行，最终到达链尾的ChatModelCallAdvisor发起一次LLM请求。
+			// 整段代码最关键的一行！复制出“排在当前ToolCallingAdvisor之后不包含ToolCallingAdvisor”的一条全新未消费链并执行，最终到达链尾的ChatModelCallAdvisor发起一次LLM请求。
 			// 复制不包含当前工具Advisor，避免把每一轮又包装为一个新的完整工具循环。
 			chatClientResponse = callAdvisorChain.copy(this).nextCall(processedChatClientRequest);
 
@@ -286,15 +286,14 @@ public class ToolCallingAdvisor implements CallAdvisor, StreamAdvisor, ToolAdvis
 															 ChatClientResponse chatClientResponse, ToolExecutionResult toolExecutionResult) {
 
 		if (!this.conversationHistoryEnabled) {
-			// 下游记忆Advisor负责补齐历史时，只转发系统指令和最新的ToolResponseMessage。
-			// ToolCallingManager仍接收独立累积的fullTurnHistory。
+			// 下游记忆Advisor负责补齐历史时，只转发系统指令和最新的ToolResponseMessage。ToolCallingManager仍接收独立累积的fullTurnHistory。
 			List<Message> history = toolExecutionResult.conversationHistory();
 			if (history.isEmpty()) {
 				return history;
 			}
 			return List.of(chatClientRequest.prompt().getSystemMessage(), history.get(history.size() - 1));
 		}
-
+		// 返回全量的消息
 		return toolExecutionResult.conversationHistory();
 	}
 

@@ -54,14 +54,16 @@ public final class ToolUtils {
 	private ToolUtils() {
 	}
 
+	// 优先使用@Tool注解中name属性，如果没有注解或者注解没有配置name，则使用方法名称作为工具名称返回
 	public static String getToolName(Method method) {
 		Assert.notNull(method, "method cannot be null");
+		// 在方法及其继承体系、组合注解（元注解）中查找@Tool，并把组合注解通过@AliasFor覆盖的属性值“合并”后，合成返回一个Tool注解实例；找不到则返回 null。
 		var tool = AnnotatedElementUtils.findMergedAnnotation(method, Tool.class);
 		String toolName;
 		if (tool == null) {
 			toolName = method.getName();
-		}
-		else {
+		} else {
+			// 优先使用@Tool注解中name属性作为工具名称，可以解决工具名冲突、支持Java语法写不出来、但更符合LLM习惯或规范的命名、解耦内部重构与外部契约
 			toolName = StringUtils.hasText(tool.name()) ? tool.name() : method.getName();
 		}
 		validateToolName(toolName);
@@ -75,8 +77,10 @@ public final class ToolUtils {
 
 	public static String getToolDescription(Method method) {
 		Assert.notNull(method, "method cannot be null");
+		// 在方法及其继承体系、组合注解（元注解）中查找@Tool，并把组合注解通过@AliasFor覆盖的属性值“合并”后，合成返回一个Tool注解实例；找不到则返回 null。
 		var tool = AnnotatedElementUtils.findMergedAnnotation(method, Tool.class);
 		if (tool == null) {
+			// 把驼峰命名的Java方法名拆成全小写、空格分隔的短语，作为工具的默认兜底描述，比如getCurrentWeather返回"get current weather"
 			return ParsingUtils.reConcatenateCamelCase(method.getName(), " ");
 		}
 		return StringUtils.hasText(tool.description()) ? tool.description() : method.getName();
@@ -95,8 +99,10 @@ public final class ToolUtils {
 		if (tool == null) {
 			return new DefaultToolCallResultConverter();
 		}
+		// 默认也是DefaultToolCallResultConverter
 		var type = tool.resultConverter();
 		try {
+			// 通过反射创建DefaultToolCallResultConverter实例并返回
 			return type.getDeclaredConstructor().newInstance();
 		}
 		catch (Exception e) {

@@ -81,8 +81,10 @@ final class ToolCallLimits {
 	static Map<String, Integer> countPriorToolCalls(List<Message> instructions) {
 		// 按历史中的ToolResponse条目计数。同一条ToolResponseMessage可以包含多个工具结果。
 		Map<String, Integer> counts = new HashMap<>();
+		// 如果存在记忆的情况下可能会有多个UserMessage，这里从后往前遍历instructions找到最后一次UserMessage即为本轮的交互
 		for (Message message : currentTurnMessages(instructions)) {
 			if (message instanceof ToolResponseMessage toolResponseMessage) {
+				// 从最后一次UserMessage到列表末尾中所有的ToolResponseMessage就是工具调用的次数，按照工具名称统计工具调用次数
 				for (ToolResponseMessage.ToolResponse response : toolResponseMessage.getResponses()) {
 					counts.merge(response.name(), 1, Integer::sum);
 				}
@@ -97,6 +99,7 @@ final class ToolCallLimits {
 	 * present.
 	 */
 	private static List<Message> currentTurnMessages(List<Message> instructions) {
+		// 如果存在记忆的情况下可能会有多个UserMessage，所以这里从后往前遍历到最后一次UserMessage即为本轮的交互
 		for (int i = instructions.size() - 1; i >= 0; i--) {
 			if (instructions.get(i) instanceof UserMessage) {
 				return instructions.subList(i, instructions.size());
@@ -114,7 +117,9 @@ final class ToolCallLimits {
 	@Nullable Breach check(String toolName, int toolCallCount, int totalToolCallCount) {
 		// 单工具上限优先检查。豁免列表只跳过这一项，调用仍计入整轮总数。
 		if (!this.toolsExcludedFromLimit.contains(toolName)) {
+			// 如果工具没有被排除调用限制列表中，获取工具最大调用次数
 			int maxCallsForTool = this.maxCallsPerTool.getOrDefault(toolName, this.defaultMaxCallsPerTool);
+			// 如果工具最大调用次数不是-1，且工具调用次数已经超过调用上限了，直接new一个Breach返回
 			if (maxCallsForTool != NO_LIMIT && toolCallCount > maxCallsForTool) {
 				return new Breach(toolName, maxCallsForTool,
 						"Tool call limit (%d) exceeded for tool '%s'. No further calls to this tool are allowed in this turn."
@@ -122,12 +127,13 @@ final class ToolCallLimits {
 			}
 		}
 
+		// 兜底判断是否超过所有工具调用次数限制，如果超过直接new一个Breach返回
 		if (this.maxTotalToolCalls != NO_LIMIT && totalToolCallCount > this.maxTotalToolCalls) {
 			return new Breach(null, this.maxTotalToolCalls,
 					"Total tool call limit (%d) exceeded for this turn. No further tool calls are allowed."
 						.formatted(this.maxTotalToolCalls));
 		}
-
+		// 如果工具调用没有超过限制直接返回null
 		return null;
 	}
 

@@ -208,7 +208,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 		Assert.notNull(prompt, "prompt cannot be null");
 		Assert.notNull(chatResponse, "chatResponse cannot be null");
 
-		// 一个响应可有多个候选Generation，本实现只处理首个含tool calls的候选，不合并所有候选
+		// 过滤出本次相应的MessagePart中类型为ToolCallPart的所有MessagePart，然后获取其ToolCall组装成一个列表如果该列表不为空才保留
 		Optional<Generation> toolCallGeneration = chatResponse.getResults()
 			.stream()
 			// 过滤出ToolCallPart并获取ToolCall列表，如果列表不为空就保留
@@ -223,7 +223,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 
 		// ToolContext来自Prompt选项中的应用数据，工具参数则来自assistantMessage，两者不混合。
 		ToolContext toolContext = buildToolContext(prompt, assistantMessage);
-
+		// 顺序执行工具
 		InternalToolExecutionResult internalToolExecutionResult = executeToolCall(prompt, assistantMessage, toolContext);
 		// 将之前的消息列表，本次模型响应的消息，以及工具调用结果封装的消息封转成一个消息列表
 		List<Message> conversationHistory = buildConversationHistoryAfterToolExecution(prompt.getInstructions(),
@@ -264,11 +264,10 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 
 		Boolean returnDirect = null;
 
-		// 从最后一条UserMessage开始统计已存在的工具结果，避免把之前用户轮次的调用计入本轮限额。
-		// Advisor即使裁剪向后续链转发的Prompt，也会单独保留完整本轮历史供此处重建计数。
-		// 按照工具名称统计工具调用次数
+		// 从最后一条UserMessage开始统计已存在的工具结果，避免把之前用户轮次的调用计入本轮限额，因为可能存在记忆的情况
+		// Advisor即使裁剪向后续链转发的Prompt，也会单独保留完整本轮历史供此处重建计数。按照工具名称统计工具调用次数
 		Map<String, Integer> toolCallCounts = ToolCallLimits.countPriorToolCalls(prompt.getInstructions());
-		// 获取总共工具调用次数
+		// 遍历每一个工具的调用次数求和，获取总共工具调用次数
 		int totalToolCallCount = toolCallCounts.values().stream().mapToInt(Integer::intValue).sum();
 		// 遍历工具调用列表，循序执行工具调用并将工具调用获取的结果列表添加到toolResponses中
 		for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
@@ -280,6 +279,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 			String toolName = toolCall.name();
 
 			totalToolCallCount++;
+			// 执行工具之前将工具调用次数+1
 			int toolCallCount = toolCallCounts.merge(toolName, 1, Integer::sum);
 			// 如果工具调用超过了配置的调用次数返回的limitBreach不为空，若没有超过返回的limitBreach为null
 			ToolCallLimits.Breach limitBreach = this.toolCallLimits.check(toolName, toolCallCount, totalToolCallCount);
@@ -322,8 +322,7 @@ public final class DefaultToolCallingManager implements ToolCallingManager {
 							+ ". Using empty JSON object as default.");
 				}
 				finalToolInputArguments = "{}";
-			}
-			else {
+			} else {
 				finalToolInputArguments = toolInputArguments;
 			}
 

@@ -69,8 +69,11 @@ public final class MethodToolCallbackProvider implements ToolCallbackProvider {
 		for (Object toolObject : toolObjects) {
 			List<Method> toolMethods = Stream
 				.of(ReflectionUtils.getDeclaredMethods(
+						// 如果是SpringProxy代理对象，使用被代理的类
 						AopUtils.isAopProxy(toolObject) ? AopUtils.getTargetClass(toolObject) : toolObject.getClass()))
+				// 过滤出类中方法上带@Tool注解的方法
 				.filter(this::isToolAnnotatedMethod)
+				// 过滤掉方法返回的类型是Function、Supplier、Consumer函数表达式的方法
 				.filter(toolMethod -> !isFunctionalType(toolMethod))
 				.toList();
 
@@ -87,14 +90,19 @@ public final class MethodToolCallbackProvider implements ToolCallbackProvider {
 		// 对AOP代理用目标类查找@Tool方法，并将原传入对象交给回调作为调用目标。
 		var toolCallbacks = this.toolObjects.stream()
 			.map(toolObject -> Stream
+				// 反射获取toolObject的类中的方法
 				.of(ReflectionUtils.getDeclaredMethods(
 						AopUtils.isAopProxy(toolObject) ? AopUtils.getTargetClass(toolObject) : toolObject.getClass()))
+				// 方法上必须有@Tool注解
 				.filter(this::isToolAnnotatedMethod)
+				// 过滤掉方法返回的类型是Function、Supplier、Consumer函数表达式的方法
 				.filter(toolMethod -> !isFunctionalType(toolMethod))
+				// 只保留用户真正编写声明的方法，过滤掉编译器生成的桥接方法（bridge）、合成方法（synthetic）以及Object类声明的方法
 				.filter(ReflectionUtils.USER_DECLARED_METHODS::matches)
 				// 工具定义向模型描述入参，ToolMetadata则供应用执行工具时读取。
 				.map(toolMethod -> MethodToolCallback.builder()
 					.toolDefinition(ToolDefinitions.from(toolMethod))
+					// 如果该方法且带有@Tool注解解析注解中returnDirect的值
 					.toolMetadata(ToolMetadata.from(toolMethod))
 					.toolMethod(toolMethod)
 					.toolObject(toolObject)
